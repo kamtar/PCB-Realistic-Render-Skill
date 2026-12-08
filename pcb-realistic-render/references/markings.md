@@ -43,7 +43,15 @@ Copy the real layout when known. Generic patterns that cover most packages:
   lead-free mark). Typical of QFN/QFP microcontrollers.
 - `logo_left`: a generic glyph on the left, two lines to its right (second line ~0.9 size), text block
   shifted away from the pin side. Typical of power MOSFETs in DFN/SO-8.
-- Diodes: cathode band at pad 1 (KiCad convention: pad 1 = cathode), short code beside it.
+- Diodes: short code beside the cathode end. **No added cathode band by default**: most KiCad diode models
+  already carry one in their texture, and a second band (or one floating past the body) looks wrong. Add
+  one (`markings.diode_bands`, or `"band": true` per part, at pad 1 = cathode) only where a close-up shows
+  the model has none.
+
+**Check what the 3D model already shows before adding any marking**: render one close-up of each package
+type and fill in only what's missing (band, pin-1 dot, text). Measure a part's body from the **faces** that
+use the body material, not from whole meshes: leads often share a mesh with the body, and a whole-mesh box
+runs out over them, so marks end up off-centre, oversized, or hanging in the air.
 
 Use a **generic glyph**, not a real manufacturer logo.
 

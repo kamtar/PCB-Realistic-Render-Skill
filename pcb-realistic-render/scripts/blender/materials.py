@@ -439,7 +439,9 @@ def filament_material(name, color, f, level=1.0):
 
 
 # ---------------------------------------------------------------- backgrounds
-def background_material(kind):
+def background_material(kind, bounce_saturation=0.2):
+    """bounce_saturation: wood is shown as wood to the camera, but the light it bounces onto the board is a
+    desaturated copy of it - otherwise a brown table tints board, case and metal yellow-brown"""
     if kind.startswith("wood"):
         m, n, l = new_mat("Wood")
         b = n["Principled BSDF"]
@@ -459,6 +461,15 @@ def background_material(kind):
         l.new(f, ramp.inputs[0]); l.new(ramp.outputs[0], b.inputs["Base Color"])
         b.inputs["Roughness"].default_value = 0.55
         _bump(n, l, wave.outputs["Fac"], 0.15, 0.1, b)
+        if bounce_saturation < 1:
+            hs = n.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = bounce_saturation
+            l.new(ramp.outputs[0], hs.inputs["Color"])
+            b2 = n.new("ShaderNodeBsdfPrincipled"); l.new(hs.outputs[0], b2.inputs["Base Color"])
+            b2.inputs["Roughness"].default_value = 0.55
+            lp = n.new("ShaderNodeLightPath"); ms = n.new("ShaderNodeMixShader")
+            l.new(lp.outputs["Is Camera Ray"], ms.inputs[0])
+            l.new(b2.outputs[0], ms.inputs[1]); l.new(b.outputs[0], ms.inputs[2])
+            l.new(ms.outputs[0], n["Material Output"].inputs["Surface"])
         return m
-    col = {"neutral_grey": (0.18, 0.18, 0.18), "white_sweep": (0.80, 0.80, 0.80), "black": (0.01, 0.01, 0.01)}[kind]
+    col = {"light_grey": (0.45, 0.45, 0.45), "neutral_grey": (0.18, 0.18, 0.18), "white_sweep": (0.80, 0.80, 0.80), "black": (0.01, 0.01, 0.01)}[kind]
     return principled("Background", col, 0.6)

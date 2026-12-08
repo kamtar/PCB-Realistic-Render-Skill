@@ -20,12 +20,24 @@ def footprints(B):
     return {f["ref"]: f for f in B.info.get("footprints", [])}
 
 
+def _dark(m):
+    return bool(bsdf(m)) and lum(bsdf(m).inputs["Base Color"].default_value) < 0.15
+
+
 def body_box(o, dark_only=False):
+    """world bbox of a component. dark_only: only the FACES that use a dark body material - leads are often
+    in the same mesh as the body, and a whole-mesh box would run out over them (marks then sit off-centre or
+    hang in the air past the body end)"""
     ms = [d for d in descendants(o) if d.type == 'MESH']
+    pts = []
     if dark_only:
-        dk = [d for d in ms if any(bsdf(m) and lum(bsdf(m).inputs["Base Color"].default_value) < 0.15 for m in d.data.materials)]
-        ms = dk or ms
-    pts = [d.matrix_world @ Vector(c) for d in ms for c in d.bound_box]
+        for d in ms:
+            di = {i for i, m in enumerate(d.data.materials) if _dark(m)}
+            if di:
+                vs = {vi for p in d.data.polygons if p.material_index in di for vi in p.vertices}
+                pts += [d.matrix_world @ d.data.vertices[vi].co for vi in vs]
+    if not pts:
+        pts = [d.matrix_world @ Vector(c) for d in ms for c in d.bound_box]
     if not pts:
         return None
     return Vector([min(p[i] for p in pts) for i in range(3)]), Vector([max(p[i] for p in pts) for i in range(3)])

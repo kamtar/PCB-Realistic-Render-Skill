@@ -44,6 +44,8 @@ name can be replaced by a dict with the same keys as in `scripts/blender/presets
       "enabled": true, "resistor_codes": true,
       "auto": "value",              // parts without explicit lines: Value + date code | "none"
       "date_code": "2547",
+      "diode_bands": false,         // add a cathode band to diodes; most KiCad models already have one
+                                    // (per part: "parts": {"D3": {"band": true}})
       "skip": ["J*", "C*"],         // never marked unless listed in parts. Default list in markings.py
       "font_laser": null, "font_ink": null,   // font file path or name; defaults: a monospace / a bold sans
       "parts": {
@@ -80,14 +82,16 @@ name can be replaced by a dict with the same keys as in `scripts/blender/presets
   "hooks": ["my_extras.py"],        // Python run inside Blender after the build (see below)
 
   "scene": {
-    "background": "wood_dark",      // wood_dark | wood_light | neutral_grey | white_sweep | black | transparent
-    "lighting": "soft_studio",      // soft_studio | overhead_soft | window_daylight | hdri_only | product_hero |
-                                    // {hdri, exposure, follow_camera, bounce_card, lights: [[name, [x,y,z], size, W, [r,g,b], {shape, size_y}]]}
-    "exposure": null,               // view exposure (EV); default from the rig (product_hero: +0.5)
+    "background": "light_grey",     // light_grey | white_sweep | neutral_grey | wood_dark | wood_light | black | transparent
+    "lighting": "soft_studio",      // soft_studio | overhead_soft | window_daylight | hdri_only |
+                                    // {hdri, exposure, lights: [[name, [x,y,z], size, W, [r,g,b], {shape, size_y}]]}
+    "exposure": null,               // view exposure (EV); default 0
     "hdri": null,                   // .exr/.hdr path; default: Blender's bundled interior studio light
     "hdri_strength": 0.6, "hdri_rotation_deg": 140,
+    "hdri_saturation": 0.25,        // the bundled HDRI is a warm interior; 1 = keep its colour
+    "backdrop_bounce_saturation": 0.2,   // wood shows as wood, but bounces near-grey light (no brown cast)
     "light_scale": 1.0,             // multiplies all area-light power
-    "bounce_card": false,           // low white card on the camera side: glossy surfaces get something to reflect (on in product_hero)
+    "bounce_card": false,           // low white card on the camera side: glossy surfaces get something to reflect 
     "bounce_power": 450,
     "floor_z": null,                // default: just under the lowest object
     "view_transform": "AgX", "look": "AgX - Medium High Contrast"
@@ -98,12 +102,10 @@ name can be replaced by a dict with the same keys as in `scripts/blender/presets
     "top":   {"preset": "top"},
     "u3":    {"preset": "closeup", "target_ref": "U3", "span": 8},
     "edge":  {"preset": "low", "azimuth": 30, "lens": 85, "margin": 1.1},
-    "exact": {"location": [40, -80, 100], "target": [120.5, 85.0], "lens": 62},
-    "hero":  {"preset": "hero", "target_ref": "U3"}          // product shot; pair with "lighting": "product_hero"
+    "exact": {"location": [40, -80, 100], "target": [120.5, 85.0], "lens": 62}
   },
 
   "render": {"res": 2000, "aspect": 1.25, "samples": 160, "fstop": 8, "device": "auto", "denoise": true,
-             "post": false,           // photo finish on every view (views can set "post" too; hero presets do)
              "clamp_indirect": 10}
 }
 ```
@@ -111,8 +113,7 @@ name can be replaced by a dict with the same keys as in `scripts/blender/presets
 ## Views
 
 Presets (`scene.py: VIEW_PRESETS`): `oblique`, `top` (near-top-down, like a phone photo), `flat_top`
-(exactly orthogonal, looks like CAD - avoid for "realistic"), `low`, `front`, `closeup`, `bottom`,
-`hero` and `hero_wide` (16:9 product shots, shallow focus, photo finish).
+(exactly orthogonal, looks like CAD - avoid for "realistic"), `low`, `front`, `closeup`, `bottom`.
 Any key overrides the preset:
 
 | key | meaning |
@@ -125,7 +126,6 @@ Any key overrides the preset:
 | `distance`, `location` | explicit camera distance or world position |
 | `aspect` | width/height, default `render.aspect` |
 | `fstop`, `dof` | depth of field; close-ups default to f/16 so detail stays sharp |
-| `post` | photo finish for this view: true/false or a dict of overrides (references/scene.md) |
 
 ## Hooks
 

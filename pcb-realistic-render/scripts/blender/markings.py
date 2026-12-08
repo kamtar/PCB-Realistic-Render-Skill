@@ -174,15 +174,17 @@ def apply(B, cfg):
         k = (spec or {}).get("size", 1.0)
 
         if pre == "D" and len(f["pads"]) == 2 and (spec is None or layout == "center"):
-            # cathode band at pad 1 (KiCad convention), short code beside it
+            # short code beside the cathode end; a cathode band (pad 1 = cathode in KiCad) only when asked:
+            # most KiCad diode models already carry their own band, and a second one looks wrong
             along = Vector((1, 0)) if dx >= dy else Vector((0, 1))
             sgn = 1 if p1 and (Vector(k2b(B, p1["x"], p1["y"])) - c.xy).dot(along) > 0 else -1
-            bl = (longd * 0.5 - 0.35 * longd / 2.6) * sgn
-            bpy.ops.mesh.primitive_plane_add(size=1, location=(c.x + along.x * bl, c.y + along.y * bl, top + (-0.002 if flip else 0.002)))
-            bo = bpy.context.object; bo.name = "band_" + ref; bo.data.materials.append(band)
-            bw = 0.28 * longd / 2.6
-            bo.scale = (bw, short * 0.92, 1) if dx >= dy else (short * 0.92, bw, 1)
-            _adopt(bo, o)
+            if (spec or {}).get("band", mc.get("diode_bands", False)):
+                bl = (longd * 0.5 - 0.35 * longd / 2.6) * sgn
+                bpy.ops.mesh.primitive_plane_add(size=1, location=(c.x + along.x * bl, c.y + along.y * bl, top + (-0.002 if flip else 0.002)))
+                bo = bpy.context.object; bo.name = "band_" + ref; bo.data.materials.append(band)
+                bw = 0.28 * longd / 2.6
+                bo.scale = (bw, short * 0.92, 1) if dx >= dy else (short * 0.92, bw, 1)
+                _adopt(bo, o)
             if lines:
                 _text("mark_" + ref, lines[0][:3], f_mono, short * 0.5 * k,
                       (c.x - along.x * 0.12 * longd * sgn, c.y - along.y * 0.12 * longd * sgn, top), 0.0 if dx >= dy else math.pi / 2, laser, o, flip)

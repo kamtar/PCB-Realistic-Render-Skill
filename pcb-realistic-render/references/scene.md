@@ -10,7 +10,7 @@ coloured light make it read as CGI.
 
 | light | position (x, y, z) mm | disk size | power | colour |
 |---|---|---|---|---|
-| key | (−90, −60, 150) | 90 | ~220 W | slightly warm |
+| key | (−90, −60, 150) | 90 | ~220 W | neutral white |
 | fill | (120, −30, 70) | 120 | ~60 W | slightly cool |
 | rim | (20, 140, 90) | 60 | ~140 W | neutral |
 | back | (−110, 90, 60) | 80 | ~70 W | neutral |
@@ -19,31 +19,35 @@ The back/rim lights matter: without them small parts drown in their own shadow. 
 `overhead_soft` (flat, catalogue-like), `window_daylight` (one big cool side source), `hdri_only`
 (with a user HDRI). Adjust overall exposure with `scene.light_scale`, not the view transform.
 
-`product_hero` (for the `hero` / `hero_wide` views): a large rectangular softbox (160 × 70) in the
-camera's **mirror direction**, so mask, solder and part tops carry long soft highlights; a top light; a
-cool back rim that draws bevelled edges; a small warm kick; a weak cool fill; the low bounce card on the
-camera side; HDRI 0.5, exposure +0.5. The rig is laid out for a camera at azimuth 26° and turns with the
-view (`follow_camera`), so the highlights stay where they belong whatever azimuth you pick.
+**Neutral colour by default.** A technical product photo should be bright and neutral; a yellow cast
+creeps in from three defaults that look harmless one by one:
+- warm-tinted lights (the "warm key, cool fill" cinema habit): keep key/back neutral white
+  (≈1.0, 0.995, 0.985), at most the fill and rim faintly cool;
+- a warm environment image: Blender's bundled studio HDRIs are warm interiors. The world desaturates the
+  HDRI to 25 % (`scene.hdri_saturation`, 1 = as shot);
+- a brown table bouncing light onto everything near it: the wood shader shows wood to camera rays only and
+  bounces a 20 %-saturation copy (`scene.backdrop_bounce_saturation`).
+Ask before giving the scene any colour mood (warm, cinematic, moody), and say so when a user setting
+(coloured HDRI, wood) will tint the board.
 
 Colour management: AgX with a medium-high-contrast look. Filmic/Standard clip highlights on solder.
 
 ## Backdrop
 
-Pick by use: `wood_dark` (desk photo, makes green/blue boards pop), `wood_light`, `neutral_grey`,
-`white_sweep` (catalogue), `black`, `transparent` (shadow catcher, for compositing). Rotate textures a few
-degrees off the board axes so patterns don't line up with the board.
+Default `light_grey`: a seamless light-grey sweep (floor curving up behind the subject), neutral, no
+props - the board is the only thing in the picture and nothing tints it. Others by use: `white_sweep`
+(catalogue, high key), `neutral_grey` (darker, for light-coloured boards), `wood_dark` / `wood_light`
+(desk photo; only when asked - the wood is a prop and a colour source), `black`, `transparent` (shadow
+catcher, for compositing). Rotate textured backdrops a few degrees off the board axes so patterns don't
+line up with the board.
 
 ## Cameras
 
 - A near-top-down view (elevation ~75-80°, slight azimuth) reads like a phone photo. An exact 90° top view
   reads like CAD.
-- Oblique hero view: elevation ~45-55°, lens 50-70 mm. Longer lenses flatten; very short lenses distort.
+- Main oblique view: elevation ~45-55°, lens 50-70 mm. Longer lenses flatten; very short lenses distort.
 - Close-ups: lens 85-120 mm, span 6-15 mm, f/16 so the depth of field doesn't hide the detail you are
   checking. Full views: f/8, focus on the board centre.
-- **Product shot** (`hero`): elevation ~30°, 100 mm lens, ~45 mm field, 16:9, f/28 focused on one area
-  (`target_ref` the most interesting part). At this near-macro scale even f/28-40 leaves only a few mm
-  sharp; that falloff is what makes it read as a photo. `hero_wide`: same angle pulled back to the whole
-  product, f/22. Use with `"lighting": "product_hero"`.
 - Keep the view list in the config so the user can re-render the same shots after board changes.
 
 ## Render settings
@@ -56,11 +60,3 @@ degrees off the board axes so patterns don't line up with the board.
   and would import 1000× too large.
 - Output paths must be absolute; Blender resolves relative ones against its own working directory.
 
-## Photo finish (optional)
-
-`"post": true` on a view (default on `hero` presets) or in `render` adds a subtle compositor chain: fog
-glow on highlights (threshold 0.9, strength 0.12), a trace of lens dispersion, a soft elliptical vignette
-(edges to ~70 %), fine grain (soft light 0.10) and saturation ×0.86. A dict instead of `true` overrides
-values (`glow`, `dispersion`, `vignette`, `grain`, `saturation`). `pcbrender.py post IMG` applies the same
-to an existing PNG. Needs the Blender 4.5+/5 compositor API; older versions skip it. Keep it subtle: it
-should read as "photo", not "filter".

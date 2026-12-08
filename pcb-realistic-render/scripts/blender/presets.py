@@ -107,29 +107,19 @@ FILAMENT = {
 # (name, (x, y, z) relative to board centre, disk size, power W, colour)
 LIGHTING = {
     "soft_studio": dict(hdri=0.6, lights=[
-        ("Key",  (-90, -60, 150),  90, 220, (1.0, 0.96, 0.90)),
+        ("Key",  (-90, -60, 150),  90, 220, (1.0, 0.995, 0.985)),
         ("Fill", (120, -30, 70),  120,  60, (0.85, 0.90, 1.0)),
         ("Rim",  (20, 140, 90),    60, 140, (1.0, 1.0, 1.0)),
-        ("Back", (-110, 90, 60),   80,  70, (1.0, 0.97, 0.94)),
+        ("Back", (-110, 90, 60),   80,  70, (1.0, 1.0, 1.0)),
     ]),
     "overhead_soft": dict(hdri=0.5, lights=[
-        ("Top",  (0, -20, 180),   220, 320, (1.0, 0.98, 0.95)),
+        ("Top",  (0, -20, 180),   220, 320, (1.0, 0.995, 0.985)),
         ("Back", (-60, 120, 70),   80,  60, (1.0, 1.0, 1.0)),
     ]),
     "window_daylight": dict(hdri=1.0, lights=[
         ("Window", (-200, 40, 120), 200, 500, (0.92, 0.96, 1.0)),
-        ("Bounce", (150, -60, 60),  150,  40, (1.0, 0.95, 0.88)),
+        ("Bounce", (150, -60, 60),  150,  40, (1.0, 0.99, 0.97)),
     ]),
     "hdri_only": dict(hdri=1.2, lights=[]),
-    # product shot: big softbox in the camera's mirror direction (long soft highlights on mask and tops),
-    # top light, cool back rim that draws bevelled edges, warm kick, weak fill. Laid out for a camera at
-    # azimuth 26 deg; follow_camera rotates it with the view. Optional extras dict: shape / size_y.
-    "product_hero": dict(hdri=0.5, exposure=0.5, follow_camera=26, bounce_card=True, lights=[
-        ("Softbox", (-58, 118, 88), 160, 600, (1.0, 0.97, 0.93), dict(shape="RECTANGLE", size_y=70)),
-        ("Top",     (-10, 20, 130),  90, 200, (1.0, 0.97, 0.93)),
-        ("Rim",     (-75, 70, 45),   45, 220, (0.92, 0.96, 1.0)),
-        ("Kick",    (70, 60, 45),    40,  90, (1.0, 0.95, 0.88)),
-        ("Fill",    (90, -110, 60), 110, 110, (0.90, 0.93, 1.0)),
-    ]),
 }
-BACKGROUND = ("wood_dark", "wood_light", "neutral_grey", "white_sweep", "black", "transparent")
+BACKGROUND = ("light_grey", "wood_dark", "wood_light", "neutral_grey", "white_sweep", "black", "transparent")

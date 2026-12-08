@@ -21,7 +21,7 @@ Read what you can from the board file first (`prepare` prints it) and ask only a
 - **Mask colour and gloss** [from the KiCad stackup, else green glossy]. Silk colour [white; black on white/yellow mask].
 - **Pad finish** [from the stackup `copper_finish`, else HASL]. Vias tented? [from the board's tenting setting].
 - **Populated?** Which parts are not fitted (KiCad DNP attribute, a BOM column, or a list) [all fitted].
-- **Views** [an oblique view and a near-top-down view]. Background [dark wood table] and light [soft studio].
+- **Views** [an oblique view and a near-top-down view]. Background [plain light-grey sweep, no table] and light [soft studio, neutral white].
 - **Enclosure?** Only if they want it; it needs a mesh file (STL/OBJ/GLB) and the board-to-case
   placement (section 5). How is it made (printed, moulded, machined), and what colour?
 - **A reference photo** of a real board or part, if they have one. It beats every default here.
@@ -96,7 +96,8 @@ world mm (Geometry Position), never on the GLB meshes' Object coordinates (metre
   Hand joints are concave cones up the lead, each slightly different; flux only around hand joints, as a
   thin glossy rosin film that grades out from the joint plus a few droplets, never under reflowed parts.
   (references/assembly.md)
-- **Markings**: resistor codes from the Value field, laser marks on ICs that are **low contrast** (show
+- **Markings**: first look at what the 3D model already shows (many carry bands, dots, text) and add only
+  what's missing. Resistor codes from the Value field, laser marks on ICs that are **low contrast** (show
   mostly through matte vs satin), text **follows the footprint rotation**, pin-1 dimples. Use real
   marking text and layout when the user can give it or a datasheet shows it. (references/markings.md)
 - **Component surfaces**: KiCad's GLB marks every material metallic: plastics/epoxy must be made
@@ -105,8 +106,8 @@ world mm (Geometry Position), never on the GLB meshes' Object coordinates (metre
   scratches, smudges, dull spots on tin) keeps parts from looking freshly rendered.
 - **Micro-bevels** (10-50 um) on every hard edge to catch highlights.
 - **Light**: soft and even, never dramatic; a back/rim light so small parts don't drown in shadow.
-  For a product shot: `hero` view + `product_hero` light (softbox in the mirror direction, shallow
-  focus, subtle photo finish). (references/scene.md)
+  **Neutral colour by default**: white lights, desaturated HDRI, a table that doesn't bounce brown. Ask
+  before adding any warm or "cinematic" mood. (references/scene.md)
 
 ## 5. Enclosure (optional; basic support only)
 
@@ -132,15 +133,15 @@ one board.
 
 ## Files
 
-- `scripts/pcbrender.py` - host CLI: tools, prepare, render, fitcheck, probe, modelcheck, crop, post, stop.
+- `scripts/pcbrender.py` - host CLI: tools, prepare, render, fitcheck, probe, modelcheck, crop, stop.
 - `scripts/kicad_board.py` - `.kicad_pcb` -> board.json (footprints, pads, vias, stackup, finish, tenting, DNP); no pcbnew needed.
 - `scripts/blender/` - the Blender side: `board.py` (import, raster, mask/finish/silk/laminate, tents),
   `assembly.py` (DNP, component materials, jitter, fillets, THT/hand joints), `markings.py`, `scene.py`
   (enclosure, backdrop, light, camera, render settings), `gcode_beads.py` (printed part from G-code),
-  `postfx.py` (optional photo finish), `modelcheck.py` (3D model vs pads),
+  `modelcheck.py` (3D model vs pads),
   `materials.py`, `presets.py` (all default values), `main.py`.
 - `references/config.md` - every config key. **Read before editing render.json.**
 - `references/board.md`, `assembly.md`, `markings.md`, `scene.md`, `enclosure.md` - rules and values per topic.
 - `references/troubleshooting.md` - Blender/KiCad traps and symptoms -> causes.
-- `examples/` - configs for a few common board looks (incl. a `product_hero` shot); hook examples: a wire hand-soldered into a pad,
+- `examples/` - configs for a few common board looks ; hook examples: a wire hand-soldered into a pad,
   pan-head screws in the mounting holes.
