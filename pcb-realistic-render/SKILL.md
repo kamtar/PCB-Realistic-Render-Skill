@@ -23,7 +23,7 @@ Read what you can from the board file first (`prepare` prints it) and ask only a
 - **Populated?** Which parts are not fitted (KiCad DNP attribute, a BOM column, or a list) [all fitted].
 - **Views** [an oblique view and a near-top-down view]. Background [dark wood table] and light [soft studio].
 - **Enclosure?** Only if they want it; it needs a mesh file (STL/OBJ/GLB) and the board-to-case
-  placement (section 5).
+  placement (section 5). How is it made (printed, moulded, machined), and what colour?
 - **A reference photo** of a real board or part, if they have one. It beats every default here.
 - Anything **hand-soldered** (wires, coils, THT parts) - these get irregular joints and a flux rim.
 
@@ -106,6 +106,10 @@ out of scope. Rules (references/enclosure.md):
   positions, each mounting hole's gap to its boss and bore alignment, headroom to the lid.
 - Case look follows how it is made (`fdm`, `sla`, `molded`, `aluminium` presets, any colour). Don't
   assume a 3D-printed or black case.
+- **Real 3D-printed look**: when the user wants it (or clearly means a printed case), the case can be built
+  from their own sliced G-code as real extrusion beads. Ask them for the G-code, the print orientation and
+  the filament; never assume or run a particular slicer or CAD tool - if a step needs one, say so and ask
+  how to proceed (references/enclosure.md).
 
 ## 6. Extending: hooks
 
@@ -120,7 +124,8 @@ one board.
 - `scripts/kicad_board.py` - `.kicad_pcb` -> board.json (footprints, pads, vias, stackup, finish, tenting, DNP); no pcbnew needed.
 - `scripts/blender/` - the Blender side: `board.py` (import, raster, mask/finish/silk/laminate, tents),
   `assembly.py` (DNP, component materials, jitter, fillets, THT/hand joints), `markings.py`, `scene.py`
-  (enclosure, backdrop, light, camera, render settings), `materials.py`, `presets.py` (all default values), `main.py`.
+  (enclosure, backdrop, light, camera, render settings), `gcode_beads.py` (printed part from G-code),
+  `materials.py`, `presets.py` (all default values), `main.py`.
 - `references/config.md` - every config key. **Read before editing render.json.**
 - `references/board.md`, `assembly.md`, `markings.md`, `scene.md`, `enclosure.md` - rules and values per topic.
 - `references/troubleshooting.md` - Blender/KiCad traps and symptoms -> causes.

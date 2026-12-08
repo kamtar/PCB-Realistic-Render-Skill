@@ -60,10 +60,32 @@ def import_enclosure(cfg, base):
             bv.limit_method = 'ANGLE'; bv.angle_limit = math.radians(50); bv.use_clamp_overlap = True
             if mat:
                 M.add_imperfections(mat, cfg.get("realism", {}).get("imperfections", 1.0), dust=0.03)
+        if part.get("gcode"):
+            _printed_from_gcode(cfg, base, part, objs, e, i)
         out += objs
     if out:
         log("enclosure parts", [o.name for o in out])
     return out
+
+
+def _printed_from_gcode(cfg, base, part, objs, e, i):
+    """render the part as real extrusion beads from the user's G-code; the mesh stays (hidden) for fitcheck"""
+    import gcode_beads
+    path = part["gcode"] if os.path.isabs(part["gcode"]) else os.path.join(base, part["gcode"])
+    cache = os.path.join(cfg["_build"], "beads_%d.npz" % i)
+    V, F, LR, RO = gcode_beads.load_or_build(path, cache, filament_d=part.get("filament_diameter", 1.75),
+                                             wobble=part.get("layer_wobble_mm", 0.012), flow=part.get("flow_variation", 0.03),
+                                             elephant_foot=part.get("elephant_foot", 1.18))
+    fil = P.pick(part.get("filament", "pla"), P.FILAMENT, "filament")
+    mat = M.filament_material("Filament_%d" % i, tuple(part.get("color", e["color"])), fil,
+                              cfg.get("realism", {}).get("imperfections", 1.0))
+    beads = gcode_beads.to_blender(V, F, LR, RO, mat, name=(part.get("name") or "Enclosure_%d" % i) + "_beads")
+    target = max(objs, key=lambda o: len(o.data.vertices))
+    diff = gcode_beads.place(beads, target, part.get("print_rotate_deg", (0, 0, 0)))
+    log("printed beads placed; bbox size difference vs mesh (mm):", diff,
+        "- more than ~0.2 mm means a wrong print_rotate_deg or a different model was sliced")
+    for o in objs:
+        o.hide_render = True
 
 
 # ---------------------------------------------------------------- bounds
@@ -116,6 +138,14 @@ def world_and_lights(cfg, center, size):
     target = bpy.data.objects.new("light_target", None); sc.collection.objects.link(target); target.location = center
     k = size / 60.0
     power = s.get("light_scale", 1.0)
+    if s.get("bounce_card"):
+        # long, low white card on the camera side: glossy surfaces (printed beads, mask, solder) need something
+        # bright to reflect, or a shinier material changes nothing. Standard product-photo trick.
+        ld = bpy.data.lights.new("Bounce", 'AREA'); ld.shape = 'RECTANGLE'; ld.size = 200 * k; ld.size_y = 40 * k
+        ld.energy = float(s.get("bounce_power", 450)) * power * k * k; ld.color = (1.0, 0.98, 0.95)
+        o = bpy.data.objects.new("Bounce", ld); sc.collection.objects.link(o)
+        o.location = center + Vector((55, -165, 18)) * k
+        tr = o.constraints.new('TRACK_TO'); tr.target = target; tr.track_axis = 'TRACK_NEGATIVE_Z'; tr.up_axis = 'UP_Y'
     for (name, loc, dsize, watt, col) in rig["lights"]:
         ld = bpy.data.lights.new(name, 'AREA'); ld.shape = 'DISK'; ld.size = dsize * k
         ld.energy = watt * power * k * k; ld.color = col

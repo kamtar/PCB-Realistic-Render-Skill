@@ -37,6 +37,53 @@ deciding where cables or extra parts can go.
 | machined / extruded aluminium | brushed or bead-blasted, anodised colour | `aluminium` |
 
 Any colour: set `color` per part (linear RGB). Bevel hard edges (~0.2 mm), a little dust.
+
+The presets above are shader-only: good at product distance, but they can only fake layer lines.
+
+## 3D-printed part from G-code (when the user wants a real printed look)
+
+Use this only when the user asks for a 3D-printed look or it is clearly what they want (they mention the
+print, the slicer, layer lines, a close-up of the case). It builds every visible extrusion bead as real
+geometry from **the user's own sliced G-code**, so perimeters, the seam, top-skin direction, overhangs and the
+elephant foot are the real ones and the gloss runs along each bead.
+
+**Getting the G-code - ask, don't assume.** The skill never runs a slicer or CAD program itself and must not
+assume one (no particular slicer, CAD tool, printer or profile). Ask the user:
+- to slice the part with their own slicer and print settings, **in the orientation it is printed**, and give
+  the `.gcode` (plain text, not binary `.bgcode`; arc fitting may stay on);
+- which rotation turns the part from its orientation in the render into its print orientation
+  (`print_rotate_deg`, e.g. `[180, 0, 0]` for a case printed floor-down whose open side faces up in the scene);
+- filament type and colour.
+If they can't provide G-code, tell them, and ask how to proceed: shader-only `fdm` preset, or wait for the file.
+If a tool is needed for some step (converting a CAD file to STL/OBJ, slicing), say which step and ask which
+tool they use; don't install or run one unasked.
+
+**Config** (per enclosure part): `"gcode": "case.gcode"`, `"print_rotate_deg": [...]`, `"filament": "pla" |
+"petg" | "asa" | "pla_matte"`, `"color": [...]`, optional `"filament_diameter"` (1.75), `"layer_wobble_mm"`
+(0.012), `"flow_variation"` (0.03), `"elephant_foot"` (1.18). The part's mesh is still imported: it stays in
+the scene hidden from render, for `fitcheck` and probes.
+
+How it works (`scripts/blender/gcode_beads.py`) and what matters:
+- Parse extrusion moves into paths split at every role change and travel; keep role, layer z, width, height.
+  Role comments of the common slicer families are understood; widths fall back to extruded volume.
+- **Visibility filter**: outer and overhang walls always; other beads only where the next layer does not cover
+  them (top surfaces, wall tops) - typically 20 k paths down to 4 k; support, skirt, brim, wipe/prime tower dropped.
+- **Bead profile**: a squashed stadium, flat top and bottom, side arcs of radius = layer height spanning
+  ±0.575 h, so neighbouring layers overlap (≈27 µm cusp). **Bead height must be ≥ layer height**: a gap between
+  layers renders as dark "stacked tubes" grooves.
+- **Shading**: smooth, then mark sharp edges above 40°, or the normals bend across the arc-to-flat corner and
+  every bead shades like a tube.
+- **Subtle print artefacts**: per-layer XY wobble σ ≈ 12 µm, width ±3 %, first-layer elephant foot ×1.18,
+  a small seam blob (+22 % over 0.35 mm) where closed outer loops start.
+- **Placement**: beads are rotated back from print orientation and their bounding box centred on the part's
+  mesh. The log prints the bbox size difference: more than ~0.2 mm means a wrong rotation or a different model.
+- **Material** per filament: PLA satin (roughness 0.18-0.28 per layer, coat 0.25), PETG glossy (0.08-0.14,
+  coat 0.55), ASA/ABS matte; ±4 % brightness per layer; very fine grain; a little dust.
+- **Gloss needs something to reflect.** A dark glossy wall seen from above mirrors the table and looks matte.
+  Turn on `scene.bounce_card` (a long, low white card on the camera side): the upper flank of each bead
+  catches it as a glossy streak per layer.
+- Macro close-ups show strong per-layer ridges (physically right); at product distance it reads as a real print.
+- The bead mesh is cached (`beads_N.npz` in the build folder) and rebuilt when the G-code changes.
 Screws, inserts, gaskets, light pipes and labels are board/product specific: add them with a hook.
 
 ## Screws
@@ -46,8 +93,18 @@ Screws, inserts, gaskets, light pipes and labels are board/product specific: add
   dome. M3 (ISO 7045 / DIN 7985): head Ø 5.6, height ~2.3-2.4, cylindrical side ~1.4-1.6 mm.
 - **Recess**: big - a PH1 is ~3 mm across (half the head) and ~1.5 mm deep. Four tapered wings with sloping
   floors plus a centre cone (the star look), slightly worn entry edges, dark grime inside. A small sharp
-  notch looks wrong. Build the cutters as convex hulls and keep the wings from meeting exactly on the
-  axis, or the boolean leaves a stray disc on top of the head.
-- **Surface**: heads are cold-forged, not turned - **no concentric lathe rings**. Satin, slightly mottled
-  zinc plating with a faint blue/yellow cast, fine grain, a few small dents, light scratches and smudges.
+  notch looks wrong. Build the cutters as convex hulls, cut the cone first, and make the wing cutters
+  **overlap through the axis** - meeting exactly at the centre leaves the head non-manifold and the next
+  cutter's cap stays as a floating disc. Verify with a downward ray-cast on the axis: the first hit must be
+  the recess floor, not a cap above the head.
+- **Surface**: heads are cold-forged, not turned - **no concentric lathe rings**. Clear zinc:
+  - satin metal, roughness ~0.30-0.46 mottled by low-frequency noise;
+  - grey with a faint blue/yellow passivation cast, ≈(0.50, 0.54, 0.60) ↔ (0.66, 0.65, 0.60) linear;
+  - fine forging/plating grain plus sparse small dents (tumbling nicks) as bump;
+  - ambient-occlusion-driven grime: darker (≈0.20, 0.19, 0.17) and rougher inside the recess and at the
+    bearing crease;
+  - light scratches and smudges.
   Never polished chrome. Black-oxide or stainless screws: change the colour, keep the rest.
+- Ideas beyond the example: thin-film iridescence for the passivation, radial forging flow lines on the
+  dome, bright driver scuffs on the recess wing edges, a 0.2-0.6° tilt per screw. If exact geometry matters,
+  ask the user for the screw's manufacturer CAD model and how they want it converted.

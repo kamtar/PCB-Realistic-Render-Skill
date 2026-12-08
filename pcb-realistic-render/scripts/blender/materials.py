@@ -321,6 +321,26 @@ def enclosure_material(name, e):
     return m
 
 
+def filament_material(name, color, f, level=1.0):
+    """printed beads: per-layer brightness (+-4 %) and roughness from the 'layer_rand' attribute, clear coat
+    for the gloss, very fine grain. Real bead geometry makes the sheen band along each layer."""
+    m, n, l = new_mat(name)
+    b = n["Principled BSDF"]
+    b.inputs["Specular IOR Level"].default_value = 0.5
+    b.inputs["Coat Weight"].default_value = f["coat"]; b.inputs["Coat Roughness"].default_value = f["coat_roughness"]
+    at = n.new("ShaderNodeAttribute"); at.attribute_name = "layer_rand"
+    cm = n.new("ShaderNodeMix"); cm.data_type = 'RGBA'; cm.blend_type = 'MULTIPLY'; cm.inputs[0].default_value = 1.0
+    cm.inputs[6].default_value = (*color, 1)
+    v = _maprange(n, l, at.outputs["Fac"], 0, 1, 0.96, 1.04)
+    cc = n.new("ShaderNodeCombineColor"); [l.new(v, cc.inputs[i]) for i in range(3)]
+    l.new(cc.outputs[0], cm.inputs[7]); l.new(cm.outputs[2], b.inputs["Base Color"])
+    l.new(_maprange(n, l, at.outputs["Fac"], 0, 1, *f["roughness"]), b.inputs["Roughness"])
+    geo = n.new("ShaderNodeNewGeometry")
+    _bump(n, l, _noise(n, l, geo.outputs["Position"], 40, 4), 0.06, 0.01, b)
+    add_imperfections(m, level, dust=0.03)
+    return m
+
+
 # ---------------------------------------------------------------- backgrounds
 def background_material(kind):
     if kind.startswith("wood"):

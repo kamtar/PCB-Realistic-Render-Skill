@@ -68,7 +68,10 @@ name can be replaced by a dict with the same keys as in `scripts/blender/presets
     "material": "fdm",              // fdm | sla | molded | aluminium | {...}
     "parts": [
       {"file": "case_bottom.stl", "translate": [0, 0, -3], "rotate_deg": [180, 0, 0],
-       "material": "fdm", "color": [0.016, 0.016, 0.018], "bevel_mm": 0.2}
+       "material": "fdm", "color": [0.016, 0.016, 0.018], "bevel_mm": 0.2,
+       // optional, only when the user provides their own sliced G-code (references/enclosure.md):
+       "gcode": "case_bottom.gcode", "print_rotate_deg": [180, 0, 0], "filament": "pla",
+       "filament_diameter": 1.75, "layer_wobble_mm": 0.012, "flow_variation": 0.03, "elephant_foot": 1.18}
     ]
   },
   "fitcheck": {"lift_mm": 0.02, "lid_z": 12.0},
@@ -81,6 +84,8 @@ name can be replaced by a dict with the same keys as in `scripts/blender/presets
     "hdri": null,                   // .exr/.hdr path; default: Blender's bundled interior studio light
     "hdri_strength": 0.6, "hdri_rotation_deg": 140,
     "light_scale": 1.0,             // multiplies all area-light power
+    "bounce_card": false,           // low white card on the camera side: glossy surfaces get something to reflect
+    "bounce_power": 450,
     "floor_z": null,                // default: just under the lowest object
     "view_transform": "AgX", "look": "AgX - Medium High Contrast"
   },

@@ -88,6 +88,14 @@ ENCLOSURE = {
     "aluminium": dict(color=(0.60, 0.61, 0.63), roughness=(0.3, 0.45), layer_mm=0.0, line_mm=0.0, metallic=1.0),
 }
 
+# filament look for parts built from G-code beads (roughness range is per layer)
+FILAMENT = {
+    "pla":  dict(roughness=(0.18, 0.28), coat=0.25, coat_roughness=0.08),   # satin
+    "petg": dict(roughness=(0.08, 0.14), coat=0.55, coat_roughness=0.04),   # glossy
+    "asa":  dict(roughness=(0.35, 0.50), coat=0.08, coat_roughness=0.2),    # matte (also ABS)
+    "pla_matte": dict(roughness=(0.45, 0.6), coat=0.0, coat_roughness=0.3),
+}
+
 # ---------------------------------------------------------------- scene
 # lights for a board of ~60 mm; positions scale with board size, power with size^2.
 # (name, (x, y, z) relative to board centre, disk size, power W, colour)
