@@ -59,7 +59,8 @@ def default_config(info):
     return {
         "board_json": "board.json", "glb": "board.glb", "build_dir": ".", "out_dir": "renders",
         "board": {"mask": "auto", "mask_bottom": "same", "silk": "auto", "finish": "auto",
-                  "substrate": "fr4", "tented_vias": "auto", "copper_raster_px": 4096},
+                  "substrate": "fr4", "tented_vias": "auto", "copper_raster_px": 4096,
+                  "hasl_caps": True, "bare_pads": []},
         "assembly": {"populate": True, "dnp": [], "fit": [], "solder_fillets": True, "placement_jitter": 1.0,
                      "hand_soldered": [], "component_materials": {},
                      "markings": {"enabled": True, "resistor_codes": True, "auto": "value", "date_code": "2547", "parts": {}}},

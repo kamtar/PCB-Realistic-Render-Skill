@@ -19,7 +19,10 @@ passives and most MLCCs are unmarked.
 - 3-digit code for E24-style values (`4k7` -> `472`, `10k` -> `103`, `47` -> `470`).
 - 4-digit code when 3 significant digits are needed or the value states 1 % (`20k 1%` -> `2002`, `4.99k` -> `4991`).
 - `R` as decimal point below 10 Ω (`2R2`), `R050` below 1 Ω, `0` for zero-ohm links.
-- Off-white ink, bold sans, about 0.55-0.62 × the body width, along the long axis.
+- Screen-printed, and it shows: greyish off-white ink (not bright white), matte, **patchy and grainy with
+  pinholes**, letters partly thin or broken. A clean solid white code looks like a sticker.
+- **Narrow plain font** (DIN-like or a condensed sans, not bold), digits ~40 % of the body width
+  (font size ≈ 0.56 × body width for 3 digits, 0.48 for 4), slight letter spacing (~1.08), along the long axis.
 
 ## Laser marks
 

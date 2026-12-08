@@ -29,7 +29,7 @@ KICAD_MASK_COLOR = {
 
 # ---------------------------------------------------------------- copper finish (exposed pads)
 FINISH = {
-    "hasl":   dict(color=(0.81, 0.83, 0.88), roughness=0.35, lumpy=1.0),   # tin/lead-free solder levelled: slightly uneven
+    "hasl":   dict(color=(0.81, 0.83, 0.88), roughness=0.35, lumpy=1.0, caps=True),   # levelled solder: wavy, grainy; bare pads get tin caps
     "enig":   dict(color=(1.00, 0.77, 0.34), roughness=0.22, lumpy=0.0),   # immersion gold: flat, warm
     "osp":    dict(color=(0.95, 0.60, 0.45), roughness=0.28, lumpy=0.0),   # bare copper under organic coat
     "silver": dict(color=(0.94, 0.92, 0.88), roughness=0.22, lumpy=0.0),
@@ -62,11 +62,18 @@ SUBSTRATE = {
 }
 
 # ---------------------------------------------------------------- solder & marks
-SOLDER = dict(color=(0.40, 0.40, 0.38), roughness=0.25)            # reflowed SMD fillets
-SOLDER_HAND = dict(color=(0.55, 0.55, 0.53), roughness=0.3,         # hand joints: thin flux film as coat
-                   coat=0.45, coat_roughness=0.2, coat_tint=(0.92, 0.80, 0.55))
+# solder: 'tin' = lead-free tin texture (mottled tone range, satin/shiny roughness range, crystalline bump)
+SOLDER = dict(color=(0.40, 0.40, 0.38), roughness=0.25,             # reflowed / machine joints: smooth satin
+              tin=dict(bump=0.07, roughness=(0.17, 0.30), tone=((0.37, 0.37, 0.36), (0.44, 0.44, 0.42))))
+SOLDER_HAND = dict(color=(0.55, 0.55, 0.53), roughness=0.3,         # hand joints: grainier, thin flux film as coat
+                   coat=0.45, coat_roughness=0.2, coat_tint=(0.92, 0.80, 0.55),
+                   tin=dict(bump=0.2, roughness=(0.24, 0.42), tone=((0.47, 0.47, 0.46), (0.60, 0.60, 0.58))))
+# bare HASL pads (nothing soldered on them): domed uneven tin cap, height range in mm
+HASL_CAP = dict(height=(0.008, 0.018), tone=((0.70, 0.71, 0.72), (0.80, 0.81, 0.83)), roughness=(0.20, 0.34))
 LASER_MARK = dict(color=(0.105, 0.103, 0.098), roughness=0.95)     # low contrast on black epoxy
-RESISTOR_INK = dict(color=(0.74, 0.73, 0.66), roughness=0.75)
+# screen-printed resistor codes: greyish, patchy, grainy, pinholes; narrow plain font, slight letter spacing
+RESISTOR_INK = dict(color=(0.56, 0.56, 0.53), roughness=0.85, coarse=2.6, fine=26, cover=(0.30, 0.92), speck=0.75,
+                    cover_range=(0.40, 0.60), speck_range=(0.40, 0.47), size=(0.56, 0.48), spacing=1.08)
 
 # fillet height (mm) by designator prefix; parts not listed use 'default'.
 # 'chip' means: min(value, 0.45 * body height) for 2-terminal chips.

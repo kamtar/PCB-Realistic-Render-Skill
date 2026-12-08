@@ -50,6 +50,8 @@ def build(cfg, full=True):
         assembly.placement_jitter(B, cfg)
         assembly.smd_fillets(B, cfg)
         assembly.tht_joints(B, cfg)
+        fitted = set(B.refs) if cfg.get("assembly", {}).get("populate", True) else set()
+        board.hasl_caps(B, cfg, {r for r in fitted if any(f["ref"] == r and f.get("has_model") for f in B.info["footprints"])})
         board.via_tents(B, cfg)
         board.bevel_parts(B, cfg.get("realism", {}).get("bevel_um", 25))
     else:

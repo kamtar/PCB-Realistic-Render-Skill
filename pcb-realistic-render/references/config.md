@@ -20,7 +20,9 @@ name can be replaced by a dict with the same keys as in `scripts/blender/presets
     "finish": "auto",               // auto = stackup copper_finish. hasl | enig | osp | silver | tin | {color, roughness, lumpy}
     "substrate": "fr4",             // fr4 | fr4_black | aluminium | polyimide | {...}
     "tented_vias": "auto",          // auto = board + per-via tenting from the .kicad_pcb | true | false
-    "copper_raster_px": 4096        // raise for big boards with fine tracks (8192 for > 150 mm)
+    "copper_raster_px": 4096,       // raise for big boards with fine tracks (8192 for > 150 mm)
+    "hasl_caps": true,              // domed tin caps on pads with nothing soldered (HASL finishes only)
+    "bare_pads": ["TP*"]            // extra designators whose pads get caps even though fitted
   },
 
   "assembly": {

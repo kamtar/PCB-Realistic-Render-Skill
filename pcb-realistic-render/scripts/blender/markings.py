@@ -103,10 +103,12 @@ def apply(B, cfg):
         return
     random.seed(7)
     laser = M.worn_material("LaserMark", P.LASER_MARK["color"], P.LASER_MARK["roughness"], 2.0, 60, (0.35, 0.85), 0.6)
-    ink = M.worn_material("ResistorInk", P.RESISTOR_INK["color"], P.RESISTOR_INK["roughness"], 3.5, 30, (0.5, 1.0), 0.5)
+    ri = P.RESISTOR_INK
+    ink = M.worn_material("ResistorInk", ri["color"], ri["roughness"], ri["coarse"], ri["fine"], ri["cover"], ri["speck"],
+                          ri["cover_range"], ri["speck_range"])
     band = principled("CathodeBand", (0.55, 0.55, 0.55), 0.8)
     dotm = principled("Pin1Dimple", (0.0, 0.0, 0.0), 0.25)
-    f_mono = font("mono", mc.get("font_laser")); f_bold = font("bold", mc.get("font_ink")); f_logo = font("logo")
+    f_mono = font("mono", mc.get("font_laser")); f_ink = font("ink", mc.get("font_ink")); f_logo = font("logo")
     parts = mc.get("parts", {})
     skip = mc.get("skip", SKIP_DEFAULT)
     auto = mc.get("auto", "value")
@@ -152,8 +154,10 @@ def apply(B, cfg):
                 code = res_code(f["value"])
             except (ValueError, AttributeError):
                 continue
-            size = short * (0.62 if len(code) <= 3 else 0.55)
-            _text("mark_" + ref, code, f_bold, size, (c.x, c.y, top), 0.0 if dx >= dy else math.pi / 2, ink, o, flip)
+            # digits ~40 % of the body width, narrow plain face, a little letter spacing
+            size = short * (ri["size"][0] if len(code) <= 3 else ri["size"][1])
+            t = _text("mark_" + ref, code, f_ink, size, (c.x, c.y, top), 0.0 if dx >= dy else math.pi / 2, ink, o, flip)
+            t.data.space_character = ri["spacing"]
             n += 1
             continue
 

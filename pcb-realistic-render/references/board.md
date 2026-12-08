@@ -64,6 +64,13 @@ Build (board.py `via_tents`):
 
 A mirror finish (roughness < 0.15) looks fake on any of them.
 
+HASL is never flat. The pad material gets a frozen-solder waviness (low-frequency bump plus fine grain,
+roughness following the waves). **Pads with nothing soldered on them** (unfitted parts, test pads,
+model-less footprints) get a real **tin cap**: a domed, uneven layer ~8-18 µm high, thin at the pad edges
+(meniscus), thicker toward one side (the air knife), lumpy, mottled shiny/frosted with a crystalline
+sparkle, open over plated holes. Geometry, not just shading, so it reads even straight from the top.
+Turn off with `board.hasl_caps: false`; force caps on extra parts with `board.bare_pads`.
+
 ## Silkscreen
 
 Off-white (or the chosen colour), roughness ~0.9, screen-printed look: coverage = coarse patchy noise ×

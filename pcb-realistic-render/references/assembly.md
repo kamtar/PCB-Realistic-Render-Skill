@@ -50,6 +50,10 @@ the terminal end face.
 - h = min(0.42, 0.45 × body height) for chip R/C/L, 0.22 for diodes, 0.13 for leaded ICs, 0.06 toe for pads
   hidden under QFN/DFN bodies. Random ×0.85-1.08 per pad.
 - Solder material: grey (0.40, 0.40, 0.38) metallic, roughness ~0.25, slight smudge.
+- **Every joint gets a lead-free tin texture**: mottled tone, satin and shiny patches, fine crystalline
+  facets (small Voronoi cells, each tilting the normal a little, so it glints from any angle). Weak on
+  reflowed/machine joints (smooth satin, bump ~0.07, roughness 0.17-0.30), stronger on hand joints
+  (grainier, bump ~0.2, roughness 0.24-0.42, lighter tone). Uniform chrome-like solder looks fake.
 
 ## Through-hole and hand-soldered joints
 
@@ -62,7 +66,8 @@ the terminal end face.
   - one small defect on some joints: a frozen side lump, or the fillet slightly off-centre with a sliver
     of bare ring. Keep the joint upright (a tilted joint looks wrong). Don't carve dimples with a boolean
     sphere (it leaves artefacts);
-  - satin grey with a thin amber flux film as clear coat (coat ~0.45, coat tint warm amber);
+  - satin grey, grainier tin texture than reflowed joints, with a thin amber flux film as clear coat
+    (coat ~0.45, coat tint warm amber);
   - **flux = a thin irregular rim** around the pad (wobbly outline, transparent centre, pale amber to brown
     toward the edge, ~8 µm thick). It should be near-invisible. Never a coloured disc.
 - **No flux under reflowed SMD parts.** On a real reflowed and cleaned board it is invisible.

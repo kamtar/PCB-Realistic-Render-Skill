@@ -98,6 +98,8 @@ def pick(name_or_dict, table, what):
 FONT_CANDIDATES = {
     "mono": ["consola.ttf", "DejaVuSansMono.ttf", "Menlo.ttc", "LiberationMono-Regular.ttf", "cour.ttf"],
     "bold": ["arialbd.ttf", "DejaVuSans-Bold.ttf", "Arial Bold.ttf", "LiberationSans-Bold.ttf", "Helvetica.ttc"],
+    "ink":  ["bahnschrift.ttf", "DINPro.otf", "DIN Alternate Bold.ttf", "arialn.ttf", "LiberationSansNarrow-Regular.ttf",
+             "DejaVuSansCondensed.ttf", "Arial Narrow.ttf"],
     "logo": ["segoeuib.ttf", "DejaVuSans-Bold.ttf", "Arial Bold.ttf", "LiberationSans-Bold.ttf"],
 }
 FONT_DIRS = [os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts"), "/Library/Fonts", "/System/Library/Fonts",

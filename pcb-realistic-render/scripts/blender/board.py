@@ -271,6 +271,68 @@ def via_tents(B, cfg):
     log("via tents", made)
 
 
+def hasl_caps(B, cfg, fitted):
+    """pads with nothing soldered on them (unfitted parts, test pads) on a HASL board are not flat: hot-air
+    levelling leaves a domed, uneven tin cap, thin at the edges, thicker toward one side, mottled
+    shiny/frosted with a crystalline sparkle. 'fitted' = designators whose pads carry solder joints."""
+    fin = P.pick(B.choice["finish"], P.FINISH, "finish")
+    if not fin.get("caps") or not cfg.get("board", {}).get("hasl_caps", True):
+        return
+    import mathutils.noise as mnoise
+    c = P.HASL_CAP
+    mat = M.principled("HASL_cap", c["tone"][1], 0.27, 1.0)
+    M.tin_texture(mat, dict(bump=0.15, roughness=c["roughness"], tone=c["tone"], patch_scale=3.5, facet_scale=90))
+    extra = set(cfg.get("board", {}).get("bare_pads", []))
+    rnd = random.Random(31)
+    for side, sgn, cu in (("top", 1, "F.Cu"), ("bottom", -1, "B.Cu")):
+        bm = bmesh.new(); n = 0
+        z0 = B.side[side]["pad_z"]
+        for f in B.info.get("footprints", []):
+            if f["ref"] in fitted and f["ref"] not in extra:
+                continue
+            for p in f["pads"]:
+                if p["kind"] == "np_thru_hole" or (cu not in p["layers"] and "*.Cu" not in p["layers"]) or p["w"] <= 0:
+                    continue
+                px, py = k2b(B, p["x"], p["y"]); a = math.radians(p["rot"]); ca, sa = math.cos(a), math.sin(a)
+                hw, hh = p["w"] / 2, p["h"] / 2
+                rd = p["drill"] / 2 + 0.03 if p["drill"] else 0
+                circ = p["shape"] == "circle"
+                h0 = rnd.uniform(*c["height"]); tilt = rnd.uniform(-0.6, 0.6); tdir = rnd.uniform(0, 2 * math.pi)
+                seed = Vector((rnd.uniform(0, 100), rnd.uniform(0, 100), 0))
+                NX = max(8, int(p["w"] / 0.06)); NY = max(8, int(p["h"] / 0.06))
+                grid = {}
+                for i in range(NX + 1):
+                    for j in range(NY + 1):
+                        lx = -hw + 2 * hw * i / NX; ly = -hh + 2 * hh * j / NY
+                        r = math.hypot(lx, ly)
+                        if circ:
+                            if r > hw + 1e-6:
+                                continue
+                            d = hw - r
+                        else:
+                            d = min(hw - abs(lx), hh - abs(ly))
+                        if rd:
+                            if r < rd:
+                                continue
+                            d = min(d, r - rd)
+                        prof = min(1.0, d / 0.18) ** 0.6                     # meniscus: thin at the edges
+                        sk = 1 + tilt * (lx * math.cos(tdir) + ly * math.sin(tdir)) / max(hw, hh)
+                        lump = 1 + 0.35 * mnoise.noise(seed + Vector((lx * 2.5, ly * 2.5, 0)))
+                        z = z0 + sgn * (0.0008 + h0 * prof * sk * lump)
+                        grid[(i, j)] = bm.verts.new((px + lx * ca - ly * sa, py + lx * sa + ly * ca, z))
+                for i in range(NX):
+                    for j in range(NY):
+                        q = [grid.get(k) for k in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
+                        if all(q):
+                            bm.faces.new(q if sgn > 0 else q[::-1])
+                n += 1
+        if n:
+            mesh_obj("HASL_caps_" + side, bm, mat, smooth=True, parent=B.root)
+        else:
+            bm.free()
+        log("HASL caps", side, n)
+
+
 def _pad_test(B, layer, margin):
     """returns inside(x, y) for board-frame points: True inside any pad on 'layer' (+margin)"""
     grid = {}

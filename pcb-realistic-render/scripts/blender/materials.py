@@ -102,10 +102,31 @@ def bare_laminate_material(name, substrate):
 # ---------------------------------------------------------------- pads / finish
 def finish_material(name, f):
     m = principled(name, f["color"], f["roughness"], 1.0)
-    if f.get("lumpy"):
+    if f.get("lumpy"):   # frozen-solder waviness + grain; roughness follows the waves
         n, l = m.node_tree.nodes, m.node_tree.links
         geo = n.new("ShaderNodeNewGeometry")
-        _bump(n, l, _noise(n, l, geo.outputs["Position"], 6, 3), 0.35 * f["lumpy"], 0.02, bsdf(m))
+        wave = _noise(n, l, geo.outputs["Position"], 2.2, 3)
+        h = _math(n, l, 'ADD', wave, _math(n, l, 'MULTIPLY', _noise(n, l, geo.outputs["Position"], 45, 5), 0.25))
+        _bump(n, l, h, 0.32 * f["lumpy"], 0.01, bsdf(m))
+        r = f["roughness"]
+        l.new(_maprange(n, l, wave, 0, 1, r - 0.11, r + 0.05), bsdf(m).inputs["Roughness"])
+    return m
+
+
+def tin_texture(m, t):
+    """lead-free tin surface: mottled tone, satin/shiny patches, fine crystalline facets (world mm)"""
+    n, l = m.node_tree.nodes, m.node_tree.links; b = bsdf(m)
+    g = n.new("ShaderNodeNewGeometry"); P = g.outputs["Position"]
+    cr = n.new("ShaderNodeValToRGB"); l.new(_noise(n, l, P, 2.5, 4), cr.inputs[0])
+    e0, e1 = cr.color_ramp.elements
+    e0.position, e0.color = 0.25, (*t["tone"][0], 1)
+    e1.position, e1.color = 0.75, (*t["tone"][1], 1)
+    l.new(cr.outputs[0], b.inputs["Base Color"])
+    l.new(_maprange(n, l, _noise(n, l, P, t.get("patch_scale", 5.0), 3), 0.3, 0.7, *t["roughness"]), b.inputs["Roughness"])
+    vo = n.new("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = t.get("facet_scale", 110); vo.feature = 'F1'
+    l.new(P, vo.inputs["Vector"])
+    h = _math(n, l, 'ADD', vo.outputs["Distance"], _math(n, l, 'MULTIPLY', _noise(n, l, P, 320, 2), 0.4))
+    _bump(n, l, h, t["bump"], 0.003, b)   # each cell tilts a little -> glints from any angle
     return m
 
 
@@ -173,7 +194,8 @@ def substrate_material(name, s, thickness=1.6, mm_per_unit=1.0, lip_color=None):
 
 
 # ---------------------------------------------------------------- printed ink / laser marks
-def worn_material(name, color, rough, scale_coarse=2.0, scale_fine=40, cover=(0.5, 1.0), speck=0.5):
+def worn_material(name, color, rough, scale_coarse=2.0, scale_fine=40, cover=(0.5, 1.0), speck=0.5,
+                  cover_range=(0.30, 0.62), speck_range=(0.28, 0.42)):
     """screen print or laser mark that is not perfectly clean: patchy coverage x fine speckle,
     per-object random offset so no two parts look alike"""
     m, n, l = new_mat(name)
@@ -186,8 +208,8 @@ def worn_material(name, color, rough, scale_coarse=2.0, scale_fine=40, cover=(0.
     l.new(tc.outputs["Object"], off.inputs[2]); l.new(sv.outputs[0], off.inputs[0])
     coarse = _noise(n, l, off.outputs[0], scale_coarse, 3)
     fine = _noise(n, l, off.outputs[0], scale_fine, 2)
-    cov = _maprange(n, l, coarse, 0.30, 0.62, cover[0], cover[1])
-    spk = _maprange(n, l, fine, 0.28, 0.42, 1 - speck, 1.0)
+    cov = _maprange(n, l, coarse, cover_range[0], cover_range[1], cover[0], cover[1])
+    spk = _maprange(n, l, fine, speck_range[0], speck_range[1], 1 - speck, 1.0)
     fac = _math(n, l, 'MULTIPLY', cov, spk)
     l.new(_mix_rgb(n, l, fine, tuple(c * 0.8 for c in color), color), b.inputs["Base Color"])
     _bump(n, l, fine, 0.25, 0.003, b)
@@ -249,7 +271,10 @@ def solder_material(name, s):
     extra = {}
     if s.get("coat"):
         extra = {"Coat Weight": s["coat"], "Coat Roughness": s["coat_roughness"], "Coat Tint": s["coat_tint"]}
-    return principled(name, s["color"], s["roughness"], 1.0, **extra)
+    m = principled(name, s["color"], s["roughness"], 1.0, **extra)
+    if s.get("tin"):
+        tin_texture(m, s["tin"])
+    return m
 
 
 def flux_material(name="FluxRim"):
