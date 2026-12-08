@@ -87,7 +87,11 @@ def tent_material(mask_mat, preset):
     src = b.inputs["Base Color"].links[0].from_socket
     at = n.new("ShaderNodeAttribute"); at.attribute_name = "land"
     land = tuple(c * 0.83 for c in preset["over_copper"])
-    l.new(_mix_rgb(n, l, at.outputs["Fac"], src, land), b.inputs["Base Color"])
+    col = _mix_rgb(n, l, at.outputs["Fac"], src, land)
+    pit = n.new("ShaderNodeAttribute"); pit.attribute_name = "pit"   # slightly deeper tone in the dimple
+    pm = n.new("ShaderNodeMix"); pm.data_type = 'RGBA'; pm.blend_type = 'MULTIPLY'
+    l.new(pit.outputs["Fac"], pm.inputs[0]); l.new(col, pm.inputs[6]); pm.inputs[7].default_value = (0.72, 0.74, 0.72, 1)
+    l.new(pm.outputs[2], b.inputs["Base Color"])
     return t
 
 
@@ -106,21 +110,65 @@ def finish_material(name, f):
 
 
 # ---------------------------------------------------------------- laminate edge
-def substrate_material(name, s):
+def substrate_material(name, s, thickness=1.6, mm_per_unit=1.0, lip_color=None):
+    """routed board edge. Glass-epoxy presets (with 'glass'): mask lip at top and bottom, whitish fibre
+    break-out just inside it, glass-cloth plies (~0.2 mm each) with thin resin lines, woven yarn bundles
+    as short horizontal dashes, faint vertical router marks, matte and slightly translucent.
+    Other presets: simple layered edge. Faces with |Nz| > 0.5 (under the mask) stay plain.
+    Uses Generated z (0 bottom .. 1 top) and Object coords x mm_per_unit, so any board transform works."""
     m, n, l = new_mat(name)
     b = n["Principled BSDF"]
-    geo = n.new("ShaderNodeNewGeometry")
+    geo = n.new("ShaderNodeNewGeometry"); tc = n.new("ShaderNodeTexCoord")
     sep = n.new("ShaderNodeSeparateXYZ"); l.new(geo.outputs["Normal"], sep.inputs[0])
     edge = _math(n, l, 'LESS_THAN', _math(n, l, 'ABSOLUTE', sep.outputs[2]), 0.5)
-    wave = n.new("ShaderNodeTexWave"); wave.bands_direction = 'Z'
-    wave.inputs["Scale"].default_value = 9; wave.inputs["Distortion"].default_value = 2
-    l.new(geo.outputs["Position"], wave.inputs["Vector"])
-    layers = _mix_rgb(n, l, wave.outputs["Fac"], s["edge_dark"], s["edge_light"])
-    l.new(_mix_rgb(n, l, edge, s["edge_dark"], layers), b.inputs["Base Color"])
-    _bump(n, l, _noise(n, l, geo.outputs["Position"], 25), 0.4, 0.01, b)
-    b.inputs["Roughness"].default_value = s["roughness"]
+    pos = n.new("ShaderNodeVectorMath"); pos.operation = 'SCALE'; pos.inputs["Scale"].default_value = mm_per_unit
+    l.new(tc.outputs["Object"], pos.inputs[0]); P = pos.outputs[0]
+    gsep = n.new("ShaderNodeSeparateXYZ"); l.new(tc.outputs["Generated"], gsep.inputs[0]); tz = gsep.outputs[2]
     b.inputs["Metallic"].default_value = s.get("metallic", 0.0)
-    b.inputs["Transmission Weight"].default_value = s.get("transmission", 0.0)
+    if "glass" not in s:
+        wave = n.new("ShaderNodeTexWave"); wave.bands_direction = 'Z'
+        wave.inputs["Scale"].default_value = 9; wave.inputs["Distortion"].default_value = 2
+        l.new(P, wave.inputs["Vector"])
+        layers = _mix_rgb(n, l, wave.outputs["Fac"], s["edge_dark"], s["edge_light"])
+        l.new(_mix_rgb(n, l, edge, s["edge_dark"], layers), b.inputs["Base Color"])
+        _bump(n, l, _noise(n, l, P, 25), 0.4, 0.01, b)
+        b.inputs["Roughness"].default_value = s["roughness"]
+        b.inputs["Transmission Weight"].default_value = s.get("transmission", 0.0)
+        return m
+    plies = max(2, round(thickness / s.get("ply_mm", 0.2)))
+    tzw = _math(n, l, 'ADD', tz, _math(n, l, 'MULTIPLY', _math(n, l, 'SUBTRACT', _noise(n, l, P, 0.8, 2), 0.5), 0.05 * 8 / plies))
+    ply = _math(n, l, 'POWER', _math(n, l, 'ABSOLUTE', _math(n, l, 'SINE', _math(n, l, 'MULTIPLY', tzw, plies * math.pi))), 0.9)
+    mp1 = n.new("ShaderNodeMapping"); mp1.inputs["Scale"].default_value = (9, 9, 70); l.new(P, mp1.inputs["Vector"])
+    yarn = _noise(n, l, mp1.outputs[0], 1.0, 3, 0.55)                       # short horizontal dashes
+    mp2 = n.new("ShaderNodeMapping"); mp2.inputs["Scale"].default_value = (22, 22, 0.6); l.new(P, mp2.inputs["Vector"])
+    scal = _noise(n, l, mp2.outputs[0], 1.0, 1.5)                           # vertical router marks
+    fine = _noise(n, l, P, 180, 4)
+    ycol = n.new("ShaderNodeValToRGB"); l.new(yarn, ycol.inputs[0])
+    e0, e1 = ycol.color_ramp.elements
+    e0.position, e0.color = 0.32, (*s["resin"], 1)
+    e1.position, e1.color = 0.70, (*s["glass"], 1)
+    plym = n.new("ShaderNodeMix"); plym.data_type = 'RGBA'; plym.blend_type = 'MULTIPLY'
+    l.new(_math(n, l, 'SUBTRACT', 1.0, ply), plym.inputs[0]); l.new(ycol.outputs[0], plym.inputs[6])
+    plym.inputs[7].default_value = (*s["ply_tint"], 1)
+    lipd = _math(n, l, 'MINIMUM', tz, _math(n, l, 'SUBTRACT', 1.0, tz))       # 0 at the faces
+    lip_w = s.get("lip_mm", 0.025) / thickness
+    lip = _math(n, l, 'LESS_THAN', lipd, lip_w) if lip_color else None
+    fuzz = _math(n, l, 'MULTIPLY', _math(n, l, 'LESS_THAN', lipd, lip_w * 2.8),
+                 _math(n, l, 'GREATER_THAN', _noise(n, l, P, 60, 3), 0.55))
+    col = _mix_rgb(n, l, fuzz, plym.outputs[2], s["fuzz"])
+    if lip:
+        col = _mix_rgb(n, l, lip, col, lip_color)
+    l.new(_mix_rgb(n, l, edge, s["edge_dark"], col), b.inputs["Base Color"])
+    h = _math(n, l, 'ADD', _math(n, l, 'MULTIPLY', scal, 0.6), _math(n, l, 'MULTIPLY', yarn, 0.5))
+    h = _math(n, l, 'ADD', h, _math(n, l, 'MULTIPLY', fine, 0.35))
+    h = _math(n, l, 'MULTIPLY', _math(n, l, 'ADD', h, _math(n, l, 'MULTIPLY', ply, 0.25)), edge)
+    _bump(n, l, h, 0.6, 0.012, b)
+    rgh = _math(n, l, 'ADD', s["roughness"] - 0.08, _math(n, l, 'MULTIPLY', fine, 0.25))
+    trans = _math(n, l, 'MULTIPLY', edge, s.get("transmission", 0.1))
+    if lip:
+        rgh = _math(n, l, 'ADD', _math(n, l, 'MULTIPLY', rgh, _math(n, l, 'SUBTRACT', 1.0, lip)), _math(n, l, 'MULTIPLY', lip, 0.45))
+        trans = _math(n, l, 'MULTIPLY', trans, _math(n, l, 'SUBTRACT', 1.0, lip))
+    l.new(rgh, b.inputs["Roughness"]); l.new(trans, b.inputs["Transmission Weight"])
     return m
 
 

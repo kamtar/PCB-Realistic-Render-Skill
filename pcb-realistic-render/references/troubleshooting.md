@@ -15,6 +15,8 @@
 | marks rotated 90° on square parts | text derived from body shape instead of footprint rotation; add `text_rot` if the library orientation differs |
 | two pin-1 dots | the 3D model already has one: `"pin1": false` |
 | solder looks like blobs | fillet height too high for the part; set `fillet_height` per prefix |
+| stray disc / artefact after a boolean cut | cutters meeting exactly on an axis or coplanar faces; overlap them slightly, use convex-hull cutters, `use_hole_tolerant` |
+| board edge looks like plastic or CAD | edge shader missing plies/yarn/lip, or the edge is in shadow - see board.md "Laminate edge" |
 | everything looks like CAD | exact top view, hard light, no imperfections, no marks. Revisit SKILL.md §4 |
 | render from a "fixed" config shows the old problem | an older render process was still running, or the image viewer shows a cached file - stop runs, use new file names (`crop` does) |
 | output landed in a strange folder | relative output path resolved by Blender; the CLI passes absolute paths |

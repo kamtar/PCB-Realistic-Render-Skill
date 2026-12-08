@@ -38,4 +38,16 @@ deciding where cables or extra parts can go.
 
 Any colour: set `color` per part (linear RGB). Bevel hard edges (~0.2 mm), a little dust.
 Screws, inserts, gaskets, light pipes and labels are board/product specific: add them with a hook.
-Real screws are slightly grubby (passivation tint, grime in the recess, light scratches), not polished chrome.
+
+## Screws
+
+`examples/hook_pan_head_screws.py` puts Phillips pan-head screws in the mounting holes. What makes them read real:
+- **Head shape**: a pan head is a short cylinder with a rounded corner and a nearly flat dome - not a tall
+  dome. M3 (ISO 7045 / DIN 7985): head Ø 5.6, height ~2.3-2.4, cylindrical side ~1.4-1.6 mm.
+- **Recess**: big - a PH1 is ~3 mm across (half the head) and ~1.5 mm deep. Four tapered wings with sloping
+  floors plus a centre cone (the star look), slightly worn entry edges, dark grime inside. A small sharp
+  notch looks wrong. Build the cutters as convex hulls and keep the wings from meeting exactly on the
+  axis, or the boolean leaves a stray disc on top of the head.
+- **Surface**: heads are cold-forged, not turned - **no concentric lathe rings**. Satin, slightly mottled
+  zinc plating with a faint blue/yellow cast, fine grain, a few small dents, light scratches and smudges.
+  Never polished chrome. Black-oxide or stainless screws: change the colour, keep the rest.

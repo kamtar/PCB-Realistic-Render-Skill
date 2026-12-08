@@ -174,7 +174,9 @@ def dress_board(B, cfg, build_dir):
         for o in B.layers.get(k, []):
             o.data.materials.clear(); o.data.materials.append(finish)
     B.finish_mat = finish
-    edge = M.substrate_material("Laminate", sub)
+    top_mask = P.pick(ch["mask"], P.MASK, "mask")
+    edge = M.substrate_material("Laminate", sub, B.z_top, B.layers["PCB"][0].matrix_world.to_scale()[0],
+                                top_mask["bare"] if top_mask else None)
     for o in B.layers["PCB"]:
         o.data.materials.clear(); o.data.materials.append(edge)
 
@@ -227,13 +229,14 @@ def via_tents(B, cfg):
             continue
         mat = M.tent_material(B.mask_mat[side], B.mask_preset[side])
         z0 = B.side[side]["mask_z"]
-        bm = bmesh.new(); land = bm.verts.layers.float.new("land"); uvl = bm.loops.layers.uv.new("board")
+        bm = bmesh.new(); land = bm.verts.layers.float.new("land"); pit = bm.verts.layers.float.new("pit")
+        uvl = bm.loops.layers.uv.new("board")
         rnd = random.Random(5 + made)
         NSEG = 20
         for v in sel:
             vx, vy = k2b(B, v["x"], v["y"]); rd = max(v["drill"], 0.1) / 2; rp = max(v["size"] / 2, rd + 0.05)
             radii = [0.0] + [rp * f for f in (0.1, 0.2, 0.3, 0.45, 0.6, 0.75, 0.9, 1.0)] + [rp + 0.05, rp + 0.1, rp + 0.17]
-            sag = rnd.uniform(0.009, 0.016); ox, oy = rnd.uniform(-0.02, 0.02), rnd.uniform(-0.02, 0.02)
+            sag = rnd.uniform(0.013, 0.020); ox, oy = rnd.uniform(-0.02, 0.02), rnd.uniform(-0.02, 0.02)
             rings = []
             for R in radii:
                 row = []
@@ -243,8 +246,9 @@ def via_tents(B, cfg):
                     y = vy + R * wob * math.sin(th) + (oy if R < rd else 0)
                     plateau = 1.0 if R <= rp else max(0.0, 1 - (R - rp) / 0.17) ** 2
                     dimple = sag * max(0.0, 1 - (R / (rd * 1.2)) ** 2)
-                    vt = bm.verts.new((x, y, z0 + sgn * (0.0015 + 0.016 * plateau - dimple)))
+                    vt = bm.verts.new((x, y, z0 + sgn * (0.0015 + 0.022 * plateau - dimple)))
                     vt[land] = min(1.0, 1.6 * max(0.0, 1 - (R / (rp * 0.95)) ** 3))
+                    vt[pit] = max(0.0, 1 - (R / (rd * 1.1)) ** 2)
                     row.append(vt)
                 rings.append(row)
             faces = [bm.faces.new((rings[0][0], rings[1][j], rings[1][(j + 1) % NSEG])) for j in range(NSEG)]
@@ -254,8 +258,9 @@ def via_tents(B, cfg):
             if sgn < 0:
                 for f in faces:
                     f.normal_flip()
-        # clip at pad mask openings: the tent skirt reaches past the land and would paint mask over pad edges
-        inside = _pad_test(B, "F.Cu" if side == "top" else "B.Cu", 0.06)
+        # clip at pad mask openings (pad + ~0.12 mm): the tent skirt reaches past the land and would paint mask
+        # over pad edges; a via-in-pad (centre inside the opening) loses its whole tent: the opening exposes it
+        inside = _pad_test(B, "F.Cu" if side == "top" else "B.Cu", 0.12)
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if any(inside(v.co.x, v.co.y) for v in f.verts)], context='FACES')
         bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
         for f in bm.faces:

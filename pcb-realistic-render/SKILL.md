@@ -124,4 +124,5 @@ one board.
 - `references/config.md` - every config key. **Read before editing render.json.**
 - `references/board.md`, `assembly.md`, `markings.md`, `scene.md`, `enclosure.md` - rules and values per topic.
 - `references/troubleshooting.md` - Blender/KiCad traps and symptoms -> causes.
-- `examples/` - configs for a few common board looks, and a hook example.
+- `examples/` - configs for a few common board looks; hook examples: a wire hand-soldered into a pad,
+  pan-head screws in the mounting holes.

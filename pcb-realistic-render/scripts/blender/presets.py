@@ -51,7 +51,11 @@ DEFAULT_SILK_FOR_MASK = {"white": "black", "yellow": "black"}   # everything els
 
 # ---------------------------------------------------------------- laminate edge
 SUBSTRATE = {
-    "fr4":       dict(edge_dark=(0.38, 0.36, 0.22), edge_light=(0.62, 0.58, 0.40), roughness=0.8, transmission=0.3, metallic=0.0),
+    # glass-epoxy: resin / glass = yarn colour range on the cut edge, ply_tint darkens the resin lines between
+    # glass-cloth plies (~ply_mm each), fuzz = fibre break-out next to the mask lip (lip_mm thick)
+    "fr4":       dict(edge_dark=(0.30, 0.29, 0.15), resin=(0.42, 0.42, 0.27), glass=(0.80, 0.76, 0.58),
+                      ply_tint=(0.50, 0.55, 0.36), fuzz=(0.70, 0.70, 0.60), ply_mm=0.2, lip_mm=0.025,
+                      roughness=0.8, transmission=0.1, metallic=0.0),
     "fr4_black": dict(edge_dark=(0.03, 0.03, 0.03), edge_light=(0.07, 0.07, 0.06), roughness=0.7, transmission=0.0, metallic=0.0),
     "aluminium": dict(edge_dark=(0.55, 0.56, 0.58), edge_light=(0.70, 0.71, 0.73), roughness=0.35, transmission=0.0, metallic=1.0),
     "polyimide": dict(edge_dark=(0.45, 0.20, 0.03), edge_light=(0.65, 0.33, 0.06), roughness=0.3, transmission=0.4, metallic=0.0),
