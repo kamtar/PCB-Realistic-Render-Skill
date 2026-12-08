@@ -1,0 +1,11 @@
+{
+  "board_json": "board.json", "glb": "board.glb", "build_dir": ".", "out_dir": "renders",
+  "board": {"mask": "black_matte", "silk": "white", "finish": "enig", "substrate": "fr4"},
+  "assembly": {"populate": true, "placement_jitter": 0.5,
+               "markings": {"enabled": true, "auto": "value"}},
+  "realism": {"imperfections": 0.3, "fingerprints": 0, "bevel_um": 25},
+  "scene": {"background": "white_sweep", "lighting": "overhead_soft"},
+  "views": {"hero": {"preset": "oblique", "azimuth": -35, "elevation": 40, "lens": 70},
+            "top": {"preset": "top"}},
+  "render": {"res": 2400, "aspect": 1.5, "samples": 200, "fstop": 11}
+}

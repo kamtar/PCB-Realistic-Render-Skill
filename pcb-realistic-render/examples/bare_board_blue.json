@@ -1,0 +1,9 @@
+{
+  "board_json": "board.json", "glb": "board.glb", "build_dir": ".", "out_dir": "renders",
+  "board": {"mask": "blue", "silk": "white", "finish": "enig"},
+  "assembly": {"populate": false},
+  "realism": {"imperfections": 0.6},
+  "scene": {"background": "neutral_grey", "lighting": "soft_studio"},
+  "views": {"top": {"preset": "top"}, "bottom": {"preset": "bottom"}},
+  "render": {"res": 2000, "samples": 128}
+}

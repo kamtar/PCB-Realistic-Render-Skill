@@ -1,0 +1,14 @@
+{
+  "board_json": "board.json", "glb": "board.glb", "build_dir": ".", "out_dir": "renders",
+  "board": {"mask": "auto", "finish": "auto"},
+  "assembly": {"hand_soldered": ["J3"], "fixed_parts": ["J*", "LED*", "SW*"]},
+  "board_transform": {"translate": [0, 0, 3.0], "rotate_deg": [0, 0, 0]},
+  "enclosure": {"parts": [
+    {"file": "../mech/case_bottom.stl", "translate": [-35.0, -25.0, 0.0], "rotate_deg": [0, 0, 0],
+     "material": "fdm", "color": [0.30, 0.30, 0.32]}
+  ]},
+  "fitcheck": {"lid_z": 18.0},
+  "scene": {"background": "wood_light", "lighting": "soft_studio"},
+  "views": {"persp": {"preset": "oblique"}, "top": {"preset": "top"}},
+  "render": {"res": 2000, "samples": 160}
+}

@@ -1,0 +1,16 @@
+{
+  "board_json": "board.json", "glb": "board.glb", "build_dir": ".", "out_dir": "renders",
+  "board": {"mask": "green", "mask_bottom": "same", "silk": "white", "finish": "hasl",
+            "substrate": "fr4", "tented_vias": "auto", "copper_raster_px": 4096},
+  "assembly": {"populate": true, "dnp": [], "solder_fillets": true, "placement_jitter": 1.0,
+               "hand_soldered": [], "component_materials": {},
+               "markings": {"enabled": true, "resistor_codes": true, "auto": "value", "date_code": "2547", "parts": {}}},
+  "realism": {"imperfections": 1.0, "fingerprints": 2, "bevel_um": 25},
+  "scene": {"background": "wood_dark", "lighting": "soft_studio"},
+  "views": {
+    "persp": {"preset": "oblique"},
+    "top": {"preset": "top"},
+    "detail": {"preset": "closeup", "target_ref": "U1", "span": 10}
+  },
+  "render": {"res": 2000, "aspect": 1.25, "samples": 160, "fstop": 8, "device": "auto", "denoise": true}
+}

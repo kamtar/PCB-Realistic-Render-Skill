@@ -1,0 +1,274 @@
+"""Shader builders. Lengths are in millimetres (the scene uses 1 BU = 1 mm)."""
+import math
+
+import bpy
+
+from util import new_mat, principled, bsdf
+
+
+def _math(n, l, op, a, b=None, val=None):
+    m = n.new("ShaderNodeMath"); m.operation = op
+    l.new(a, m.inputs[0]) if not isinstance(a, (int, float)) else setattr(m.inputs[0], "default_value", a)
+    if b is not None:
+        l.new(b, m.inputs[1]) if not isinstance(b, (int, float)) else setattr(m.inputs[1], "default_value", b)
+    return m.outputs[0]
+
+
+def _maprange(n, l, src, a, b, c, d, smooth=False):
+    m = n.new("ShaderNodeMapRange")
+    if smooth:
+        m.interpolation_type = 'SMOOTHSTEP'
+    m.inputs[1].default_value, m.inputs[2].default_value = a, b
+    m.inputs[3].default_value, m.inputs[4].default_value = c, d
+    l.new(src, m.inputs[0])
+    return m.outputs[0]
+
+
+def _noise(n, l, vec, scale, detail=3, rough=0.5):
+    z = n.new("ShaderNodeTexNoise")
+    z.inputs["Scale"].default_value = scale; z.inputs["Detail"].default_value = detail
+    z.inputs["Roughness"].default_value = rough
+    l.new(vec, z.inputs["Vector"])
+    return z.outputs["Fac"]
+
+
+def _bump(n, l, height, strength, dist, b):
+    bp = n.new("ShaderNodeBump")
+    bp.inputs["Strength"].default_value = strength; bp.inputs["Distance"].default_value = dist
+    l.new(height, bp.inputs["Height"])
+    if b.inputs["Normal"].is_linked:   # chain onto an existing bump
+        l.new(b.inputs["Normal"].links[0].from_socket, bp.inputs["Normal"])
+    l.new(bp.outputs[0], b.inputs["Normal"])
+
+
+def _mix_rgb(n, l, fac, a, b):
+    m = n.new("ShaderNodeMix"); m.data_type = 'RGBA'
+    for sock, v in ((m.inputs[0], fac), (m.inputs[6], a), (m.inputs[7], b)):
+        if isinstance(v, (tuple, list)):
+            sock.default_value = (*v[:3], 1)
+        elif isinstance(v, (int, float)):
+            sock.default_value = v
+        else:
+            l.new(v, sock)
+    return m.outputs[2]
+
+
+# ---------------------------------------------------------------- solder mask
+def mask_material(name, preset, raster, uv="board", bump=0.5):
+    """mask colour/height driven by a top-down copper raster (alpha = copper under the mask)"""
+    m, n, l = new_mat(name)
+    b = n["Principled BSDF"]
+    uvn = n.new("ShaderNodeUVMap"); uvn.uv_map = uv
+    img = n.new("ShaderNodeTexImage"); img.image = bpy.data.images.load(raster, check_existing=True)
+    img.image.colorspace_settings.name = "Non-Color"; img.interpolation = 'Cubic'; img.extension = 'CLIP'
+    l.new(uvn.outputs[0], img.inputs[0])
+    cu = img.outputs["Alpha"]
+    geo = n.new("ShaderNodeNewGeometry")
+    # slight non-uniformity of the copper under the mask
+    var = _maprange(n, l, _noise(n, l, geo.outputs["Position"], 0.6, 3), 0.3, 0.7, 0.86, 1.0)
+    fac = _math(n, l, 'MULTIPLY', cu, var)
+    l.new(_mix_rgb(n, l, fac, preset["bare"], preset["over_copper"]), b.inputs["Base Color"])
+    _bump(n, l, cu, bump, 0.035, b)
+    b.inputs["Metallic"].default_value = 0.0
+    b.inputs["Coat Weight"].default_value = preset["coat"]
+    b.inputs["Coat Roughness"].default_value = preset["coat_roughness"]
+    r = preset["roughness"]
+    rough = _maprange(n, l, cu, 0, 1, r, max(0.05, r - 0.1))
+    l.new(rough, b.inputs["Roughness"])
+    return m
+
+
+def tent_material(mask_mat, preset):
+    """copy of the mask with a per-vertex 'land' attribute that pulls colour toward the
+    over-copper tone (mask over the via land and plated barrel is copper-backed: never dark)"""
+    t = mask_mat.copy(); t.name = mask_mat.name + "_tent"
+    n, l = t.node_tree.nodes, t.node_tree.links
+    b = n["Principled BSDF"]
+    src = b.inputs["Base Color"].links[0].from_socket
+    at = n.new("ShaderNodeAttribute"); at.attribute_name = "land"
+    land = tuple(c * 0.83 for c in preset["over_copper"])
+    l.new(_mix_rgb(n, l, at.outputs["Fac"], src, land), b.inputs["Base Color"])
+    return t
+
+
+def bare_laminate_material(name, substrate):
+    return principled(name, substrate["edge_dark"], 0.6)
+
+
+# ---------------------------------------------------------------- pads / finish
+def finish_material(name, f):
+    m = principled(name, f["color"], f["roughness"], 1.0)
+    if f.get("lumpy"):
+        n, l = m.node_tree.nodes, m.node_tree.links
+        geo = n.new("ShaderNodeNewGeometry")
+        _bump(n, l, _noise(n, l, geo.outputs["Position"], 6, 3), 0.35 * f["lumpy"], 0.02, bsdf(m))
+    return m
+
+
+# ---------------------------------------------------------------- laminate edge
+def substrate_material(name, s):
+    m, n, l = new_mat(name)
+    b = n["Principled BSDF"]
+    geo = n.new("ShaderNodeNewGeometry")
+    sep = n.new("ShaderNodeSeparateXYZ"); l.new(geo.outputs["Normal"], sep.inputs[0])
+    edge = _math(n, l, 'LESS_THAN', _math(n, l, 'ABSOLUTE', sep.outputs[2]), 0.5)
+    wave = n.new("ShaderNodeTexWave"); wave.bands_direction = 'Z'
+    wave.inputs["Scale"].default_value = 9; wave.inputs["Distortion"].default_value = 2
+    l.new(geo.outputs["Position"], wave.inputs["Vector"])
+    layers = _mix_rgb(n, l, wave.outputs["Fac"], s["edge_dark"], s["edge_light"])
+    l.new(_mix_rgb(n, l, edge, s["edge_dark"], layers), b.inputs["Base Color"])
+    _bump(n, l, _noise(n, l, geo.outputs["Position"], 25), 0.4, 0.01, b)
+    b.inputs["Roughness"].default_value = s["roughness"]
+    b.inputs["Metallic"].default_value = s.get("metallic", 0.0)
+    b.inputs["Transmission Weight"].default_value = s.get("transmission", 0.0)
+    return m
+
+
+# ---------------------------------------------------------------- printed ink / laser marks
+def worn_material(name, color, rough, scale_coarse=2.0, scale_fine=40, cover=(0.5, 1.0), speck=0.5):
+    """screen print or laser mark that is not perfectly clean: patchy coverage x fine speckle,
+    per-object random offset so no two parts look alike"""
+    m, n, l = new_mat(name)
+    out = n["Material Output"]; b = n["Principled BSDF"]
+    b.inputs["Roughness"].default_value = rough
+    tc = n.new("ShaderNodeTexCoord"); oi = n.new("ShaderNodeObjectInfo")
+    sv = n.new("ShaderNodeCombineXYZ"); l.new(oi.outputs["Random"], sv.inputs[0]); l.new(oi.outputs["Random"], sv.inputs[1])
+    off = n.new("ShaderNodeVectorMath"); off.operation = 'MULTIPLY_ADD'
+    off.inputs[1].default_value = (100, 100, 100)
+    l.new(tc.outputs["Object"], off.inputs[2]); l.new(sv.outputs[0], off.inputs[0])
+    coarse = _noise(n, l, off.outputs[0], scale_coarse, 3)
+    fine = _noise(n, l, off.outputs[0], scale_fine, 2)
+    cov = _maprange(n, l, coarse, 0.30, 0.62, cover[0], cover[1])
+    spk = _maprange(n, l, fine, 0.28, 0.42, 1 - speck, 1.0)
+    fac = _math(n, l, 'MULTIPLY', cov, spk)
+    l.new(_mix_rgb(n, l, fine, tuple(c * 0.8 for c in color), color), b.inputs["Base Color"])
+    _bump(n, l, fine, 0.25, 0.003, b)
+    tr = n.new("ShaderNodeBsdfTransparent"); mix = n.new("ShaderNodeMixShader")
+    l.new(fac, mix.inputs[0]); l.new(tr.outputs[0], mix.inputs[1]); l.new(b.outputs[0], mix.inputs[2])
+    l.new(mix.outputs[0], out.inputs["Surface"])
+    return m
+
+
+# ---------------------------------------------------------------- imperfections
+def add_imperfections(mat, level=1.0, prints=(), dust=0.0, smudge=0.0, scratch=0.0):
+    """adds roughness variation (smudge, fingerprints, scratches) and dust specks.
+    prints: [(x, y, radius, angle)] in world mm. Everything scales with 'level' (0 = off)."""
+    if level <= 0:
+        return
+    nt = mat.node_tree; n, l = nt.nodes, nt.links; b = bsdf(mat)
+    geo = n.new("ShaderNodeNewGeometry")
+    if b.inputs["Roughness"].is_linked:
+        acc = b.inputs["Roughness"].links[0].from_socket
+    else:
+        v = n.new("ShaderNodeValue"); v.outputs[0].default_value = b.inputs["Roughness"].default_value
+        acc = v.outputs[0]
+    if smudge:
+        acc = _math(n, l, 'ADD', acc, _maprange(n, l, _noise(n, l, geo.outputs["Position"], 0.08, 3), 0.45, 0.75, 0, smudge * level))
+    for (px, py, rad, ang) in prints:
+        mp = n.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-px, -py, 0)
+        l.new(geo.outputs["Position"], mp.inputs[0])
+        mp2 = n.new("ShaderNodeMapping"); mp2.inputs["Rotation"].default_value = (0, 0, ang)
+        mp2.inputs["Scale"].default_value = (1 / rad, 1.35 / rad, 1)
+        l.new(mp.outputs[0], mp2.inputs[0])
+        rings = n.new("ShaderNodeTexWave"); rings.wave_type = 'RINGS'
+        rings.inputs["Scale"].default_value = 6.5; rings.inputs["Distortion"].default_value = 3.0
+        rings.inputs["Detail"].default_value = 2; rings.inputs["Detail Scale"].default_value = 1.2
+        l.new(mp2.outputs[0], rings.inputs["Vector"])
+        gr = n.new("ShaderNodeTexGradient"); gr.gradient_type = 'SPHERICAL'; l.new(mp2.outputs[0], gr.inputs["Vector"])
+        r = _math(n, l, 'MULTIPLY', rings.outputs["Fac"], _math(n, l, 'POWER', gr.outputs["Fac"], 0.6))
+        acc = _math(n, l, 'ADD', acc, _math(n, l, 'MULTIPLY', r, 0.28 * level))
+    if scratch:
+        tc = n.new("ShaderNodeTexCoord")
+        for ang in (0.3, 1.9, 2.7):
+            mp = n.new("ShaderNodeMapping"); mp.inputs["Rotation"].default_value = (0, 0, ang)
+            mp.inputs["Scale"].default_value = (2, 90, 2)
+            l.new(tc.outputs["Object"], mp.inputs[0])
+            acc = _math(n, l, 'ADD', acc, _maprange(n, l, _noise(n, l, mp.outputs[0], 1.2, 1), 0.72, 0.8, 0, scratch * level))
+    cl = n.new("ShaderNodeClamp"); l.new(acc, cl.inputs[0]); l.new(cl.outputs[0], b.inputs["Roughness"])
+    if dust:
+        vo = n.new("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 3.0
+        l.new(geo.outputs["Position"], vo.inputs["Vector"])
+        sep = n.new("ShaderNodeSeparateColor"); l.new(vo.outputs["Color"], sep.inputs[0])
+        speck = _math(n, l, 'MULTIPLY', _math(n, l, 'GREATER_THAN', sep.outputs[0], 1 - dust * level),
+                      _math(n, l, 'LESS_THAN', vo.outputs["Distance"], 0.035))
+        src = b.inputs["Base Color"].links[0].from_socket if b.inputs["Base Color"].is_linked \
+            else tuple(b.inputs["Base Color"].default_value)
+        l.new(_mix_rgb(n, l, speck, src, (0.55, 0.53, 0.5)), b.inputs["Base Color"])
+
+
+# ---------------------------------------------------------------- solder & flux
+def solder_material(name, s):
+    extra = {}
+    if s.get("coat"):
+        extra = {"Coat Weight": s["coat"], "Coat Roughness": s["coat_roughness"], "Coat Tint": s["coat_tint"]}
+    return principled(name, s["color"], s["roughness"], 1.0, **extra)
+
+
+def flux_material(name="FluxRim"):
+    """thin residue ring: transparent centre, amber-to-brown rim (needs an 'edge' 0..1 attribute)"""
+    m, n, l = new_mat(name)
+    b = n["Principled BSDF"]
+    at = n.new("ShaderNodeAttribute"); at.attribute_name = "edge"
+    ramp = n.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color = (0.85, 0.70, 0.35, 1); ramp.color_ramp.elements[1].color = (0.40, 0.22, 0.06, 1)
+    ramp.color_ramp.elements[0].position = 0.75
+    l.new(at.outputs["Fac"], ramp.inputs[0]); l.new(ramp.outputs[0], b.inputs["Base Color"])
+    l.new(_maprange(n, l, at.outputs["Fac"], 0.7, 1.0, 0.0, 0.35), b.inputs["Alpha"])
+    b.inputs["Roughness"].default_value = 0.05; b.inputs["Transmission Weight"].default_value = 0.7
+    return m
+
+
+# ---------------------------------------------------------------- enclosure (basic)
+def enclosure_material(name, e):
+    """layer lines (fdm/sla) on walls, diagonal skin lines on up-facing faces (fdm), grain bump"""
+    m, n, l = new_mat(name)
+    b = n["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*e["color"], 1)
+    b.inputs["Metallic"].default_value = e.get("metallic", 0.0)
+    tc = n.new("ShaderNodeTexCoord"); geo = n.new("ShaderNodeNewGeometry")
+    pos = tc.outputs["Object"]
+    sep = n.new("ShaderNodeSeparateXYZ"); l.new(pos, sep.inputs[0])
+    nsep = n.new("ShaderNodeSeparateXYZ"); l.new(geo.outputs["Normal"], nsep.inputs[0])
+    height = _noise(n, l, pos, 6, 4)
+    h = _math(n, l, 'MULTIPLY', height, 0.35)
+    if e.get("layer_mm"):
+        zj = _math(n, l, 'ADD', sep.outputs[2], _math(n, l, 'MULTIPLY', _noise(n, l, pos, 0.35, 2), 0.03))
+        wall = _math(n, l, 'ABSOLUTE', _math(n, l, 'SINE', _math(n, l, 'MULTIPLY', zj, 2 * math.pi / e["layer_mm"])))
+        lines = wall
+        if e.get("line_mm"):
+            top = _maprange(n, l, _math(n, l, 'ABSOLUTE', nsep.outputs[2]), 0.85, 0.98, 0, 1, smooth=True)
+            diag = _math(n, l, 'ADD', sep.outputs[0], sep.outputs[1])
+            skin = _math(n, l, 'ABSOLUTE', _math(n, l, 'SINE', _math(n, l, 'MULTIPLY', diag, 2 * math.pi / (e["line_mm"] * 1.4142))))
+            mx = n.new("ShaderNodeMix"); mx.data_type = 'FLOAT'
+            l.new(top, mx.inputs[0]); l.new(wall, mx.inputs[2]); l.new(skin, mx.inputs[3])
+            lines = mx.outputs[0]
+        h = _math(n, l, 'ADD', h, lines)
+    _bump(n, l, h, 0.55, 0.04, b)
+    l.new(_maprange(n, l, h, 0, 1.35, e["roughness"][0], e["roughness"][1]), b.inputs["Roughness"])
+    return m
+
+
+# ---------------------------------------------------------------- backgrounds
+def background_material(kind):
+    if kind.startswith("wood"):
+        m, n, l = new_mat("Wood")
+        b = n["Principled BSDF"]
+        tc = n.new("ShaderNodeTexCoord")
+        mp = n.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.012, 0.09, 0.012)
+        l.new(tc.outputs["Object"], mp.inputs[0])
+        wave = n.new("ShaderNodeTexWave"); wave.wave_type = 'RINGS'
+        wave.inputs["Scale"].default_value = 3.0; wave.inputs["Distortion"].default_value = 6
+        wave.inputs["Detail"].default_value = 3; wave.inputs["Detail Scale"].default_value = 1.5
+        l.new(mp.outputs[0], wave.inputs["Vector"])
+        f = _math(n, l, 'MULTIPLY', _math(n, l, 'ADD', _math(n, l, 'MULTIPLY', wave.outputs["Fac"], 0.75),
+                                            _noise(n, l, tc.outputs["Object"], 0.6)), 0.8)
+        ramp = n.new("ShaderNodeValToRGB")
+        dark = kind == "wood_dark"
+        ramp.color_ramp.elements[0].color = (0.035, 0.022, 0.015, 1) if dark else (0.30, 0.17, 0.08, 1)
+        ramp.color_ramp.elements[1].color = (0.13, 0.085, 0.055, 1) if dark else (0.55, 0.36, 0.19, 1)
+        l.new(f, ramp.inputs[0]); l.new(ramp.outputs[0], b.inputs["Base Color"])
+        b.inputs["Roughness"].default_value = 0.55
+        _bump(n, l, wave.outputs["Fac"], 0.15, 0.1, b)
+        return m
+    col = {"neutral_grey": (0.18, 0.18, 0.18), "white_sweep": (0.80, 0.80, 0.80), "black": (0.01, 0.01, 0.01)}[kind]
+    return principled("Background", col, 0.6)
