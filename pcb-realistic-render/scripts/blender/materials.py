@@ -193,6 +193,41 @@ def substrate_material(name, s, thickness=1.6, mm_per_unit=1.0, lip_color=None):
     return m
 
 
+# ---------------------------------------------------------------- silkscreen
+def silk_material(name, silk, raster, uv="board"):
+    """screen-printed legend: alpha = blurred coverage raster thresholded with fine noise (ragged, slightly
+    soft edge), thin spots and thickness mottling inside strokes, side walls invisible, warm mottled tone,
+    light grain. All noise in world mm (Geometry Position): Object coords of GLB meshes are in metres."""
+    m, n, l = new_mat(name)
+    out = n["Material Output"]; b = n["Principled BSDF"]
+    geo = n.new("ShaderNodeNewGeometry"); pos = geo.outputs["Position"]
+    uvn = n.new("ShaderNodeUVMap"); uvn.uv_map = uv
+    tx = n.new("ShaderNodeTexImage"); tx.image = bpy.data.images.load(raster, check_existing=True)
+    tx.image.colorspace_settings.name = "Non-Color"; tx.interpolation = 'Cubic'; tx.extension = 'CLIP'
+    l.new(uvn.outputs["UV"], tx.inputs["Vector"])
+    # edge: coverage + noise (+-0.3) through a narrow window -> ragged edge, ~10-30 um wander
+    edge = _maprange(n, l, _noise(n, l, pos, 30, 8, 0.75), 0.40, 0.60, -0.30, 0.30)
+    cov = _maprange(n, l, _math(n, l, 'ADD', tx.outputs["Color"], edge), 0.56, 0.64, 0.0, 1.0)
+    # sparse thin spots (mesh marks, ink starvation) and broad thickness mottling
+    thin = _maprange(n, l, _noise(n, l, pos, 6, 4), 0.60, 0.72, 1.0, 0.80)
+    thick = _maprange(n, l, _noise(n, l, pos, 2.2, 4), 0.42, 0.60, 0.62, 1.0)
+    cov = _math(n, l, 'MULTIPLY', cov, _math(n, l, 'MULTIPLY', thin, thick))
+    # no ink on the extruded side walls of the GLB silk mesh
+    nz = n.new("ShaderNodeSeparateXYZ"); l.new(geo.outputs["Normal"], nz.inputs[0])
+    up = _maprange(n, l, _math(n, l, 'ABSOLUTE', nz.outputs["Z"]), 0.5, 0.9, 0.0, 1.0)
+    cov = _math(n, l, 'MULTIPLY', cov, up)
+    lo, hi = silk.get("tones") or (tuple(c * 0.60 for c in silk["color"]), tuple(c * 0.93 for c in silk["color"]))
+    ramp = n.new("ShaderNodeValToRGB"); e0, e1 = ramp.color_ramp.elements
+    e0.position, e0.color = 0.40, (*lo, 1); e1.position, e1.color = 0.60, (*hi, 1)
+    l.new(_noise(n, l, pos, 7, 5), ramp.inputs[0]); l.new(ramp.outputs[0], b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = silk["roughness"]
+    _bump(n, l, _noise(n, l, pos, 18, 6, 0.7), 0.6, 0.012, b)
+    tr = n.new("ShaderNodeBsdfTransparent"); mix = n.new("ShaderNodeMixShader")
+    l.new(cov, mix.inputs[0]); l.new(tr.outputs[0], mix.inputs[1]); l.new(b.outputs[0], mix.inputs[2])
+    l.new(mix.outputs[0], out.inputs["Surface"])
+    return m
+
+
 # ---------------------------------------------------------------- printed ink / laser marks
 def worn_material(name, color, rough, scale_coarse=2.0, scale_fine=40, cover=(0.5, 1.0), speck=0.5,
                   cover_range=(0.30, 0.62), speck_range=(0.28, 0.42)):
@@ -248,11 +283,10 @@ def add_imperfections(mat, level=1.0, prints=(), dust=0.0, smudge=0.0, scratch=0
         r = _math(n, l, 'MULTIPLY', rings.outputs["Fac"], _math(n, l, 'POWER', gr.outputs["Fac"], 0.6))
         acc = _math(n, l, 'ADD', acc, _math(n, l, 'MULTIPLY', r, 0.28 * level))
     if scratch:
-        tc = n.new("ShaderNodeTexCoord")
         for ang in (0.3, 1.9, 2.7):
             mp = n.new("ShaderNodeMapping"); mp.inputs["Rotation"].default_value = (0, 0, ang)
-            mp.inputs["Scale"].default_value = (2, 90, 2)
-            l.new(tc.outputs["Object"], mp.inputs[0])
+            mp.inputs["Scale"].default_value = (2, 90, 2)               # world mm (Object coords of GLB meshes are metres)
+            l.new(geo.outputs["Position"], mp.inputs[0])
             acc = _math(n, l, 'ADD', acc, _maprange(n, l, _noise(n, l, mp.outputs[0], 1.2, 1), 0.72, 0.8, 0, scratch * level))
     cl = n.new("ShaderNodeClamp"); l.new(acc, cl.inputs[0]); l.new(cl.outputs[0], b.inputs["Roughness"])
     if dust:
@@ -266,6 +300,50 @@ def add_imperfections(mat, level=1.0, prints=(), dust=0.0, smudge=0.0, scratch=0
         l.new(_mix_rgb(n, l, speck, src, (0.55, 0.53, 0.5)), b.inputs["Base Color"])
 
 
+def wear(mat, level=1.0, scratches=0.0, smudge=0.0, tone=0.0, pits=0.0, streaks=0.0, seed=0.0):
+    """light handling wear on component surfaces, on top of whatever drives Roughness / Base Color / Normal.
+    scratches: few thin straight lines, slightly shinier; smudge: soft duller patches; tone: +-brightness
+    mottling; pits: tiny dents (bump); streaks: stamping/rolling lines on sheet metal. World mm coords.
+    Keep it subtle (0.05-0.2): visible on a close-up, invisible on the whole-board shot."""
+    if level <= 0:
+        return
+    nt = mat.node_tree; n, l = nt.nodes, nt.links; b = bsdf(mat)
+    if not b:
+        return
+    pos = n.new("ShaderNodeNewGeometry").outputs["Position"]
+    sk = b.inputs["Roughness"]
+    if sk.is_linked:
+        acc = sk.links[0].from_socket
+    else:
+        v = n.new("ShaderNodeValue"); v.outputs[0].default_value = sk.default_value; acc = v.outputs[0]
+
+    def lines(ang, sx, sy, lo, hi):
+        mp = n.new("ShaderNodeMapping"); mp.inputs["Rotation"].default_value = (0, 0, ang)
+        mp.inputs["Location"].default_value = (seed * 3.1, seed * 1.7, 0); mp.inputs["Scale"].default_value = (sx, sy, 1)
+        l.new(pos, mp.inputs[0])
+        return _maprange(n, l, _noise(n, l, mp.outputs[0], 1.0, 1), lo, hi, 0.0, 1.0)
+    for ang in ((0.35 + seed, 1.75 + seed, 2.6 + seed) if scratches else ()):
+        acc = _math(n, l, 'ADD', acc, _math(n, l, 'MULTIPLY', lines(ang, 0.25, 14.0, 0.735, 0.745), -scratches * level))
+    if streaks:
+        acc = _math(n, l, 'ADD', acc, _math(n, l, 'MULTIPLY', lines(0.0, 0.4, 60.0, 0.55, 0.70), streaks * level))
+    if smudge:
+        acc = _math(n, l, 'ADD', acc, _maprange(n, l, _noise(n, l, pos, 0.9, 3), 0.52, 0.64, 0.0, smudge * level))
+    cl = n.new("ShaderNodeClamp"); l.new(acc, cl.inputs[0]); l.new(cl.outputs[0], sk)
+    if tone:
+        t = _maprange(n, l, _noise(n, l, pos, 3.0, 4), 0.40, 0.60, 1 - tone * level, 1 + tone * level)
+        bc = b.inputs["Base Color"]
+        src = bc.links[0].from_socket if bc.is_linked else tuple(bc.default_value)
+        mx = n.new("ShaderNodeMix"); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs[0].default_value = 1.0
+        l.new(src, mx.inputs[6]) if not isinstance(src, tuple) else setattr(mx.inputs[6], "default_value", src)
+        cc = n.new("ShaderNodeCombineColor")
+        for i in range(3):
+            l.new(t, cc.inputs[i])
+        l.new(cc.outputs[0], mx.inputs[7]); l.new(mx.outputs[2], bc)
+    if pits:
+        vo = n.new("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 14.0; l.new(pos, vo.inputs["Vector"])
+        _bump(n, l, _maprange(n, l, vo.outputs["Distance"], 0.0, 0.06, -1.0, 0.0), pits * level, 0.004, b)
+
+
 # ---------------------------------------------------------------- solder & flux
 def solder_material(name, s):
     extra = {}
@@ -277,17 +355,36 @@ def solder_material(name, s):
     return m
 
 
-def flux_material(name="FluxRim"):
-    """thin residue ring: transparent centre, amber-to-brown rim (needs an 'edge' 0..1 attribute)"""
+def flux_material(name="Rosin", f=None):
+    """dried rosin residue as a real thin layer: clear amber resin (transmission, IOR ~1.54) so refraction and
+    Fresnel draw its outline and highlights. Colour follows the film thickness attribute 'th' (0..1): nearly
+    clear where thin, brown amber where it pooled. A little honey colour is scattered back where thick (the
+    mask turns yellowish, not just darker). Shadow rays see it as a light amber filter: as a glass-like solid
+    it would otherwise cast a dark 'stain' on the mask under it."""
+    import presets as P
+    f = f or P.FLUX
     m, n, l = new_mat(name)
-    b = n["Principled BSDF"]
-    at = n.new("ShaderNodeAttribute"); at.attribute_name = "edge"
-    ramp = n.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].color = (0.85, 0.70, 0.35, 1); ramp.color_ramp.elements[1].color = (0.40, 0.22, 0.06, 1)
-    ramp.color_ramp.elements[0].position = 0.75
-    l.new(at.outputs["Fac"], ramp.inputs[0]); l.new(ramp.outputs[0], b.inputs["Base Color"])
-    l.new(_maprange(n, l, at.outputs["Fac"], 0.7, 1.0, 0.0, 0.35), b.inputs["Alpha"])
-    b.inputs["Roughness"].default_value = 0.05; b.inputs["Transmission Weight"].default_value = 0.7
+    out = n["Material Output"]; b = n["Principled BSDF"]
+    th = n.new("ShaderNodeAttribute"); th.attribute_name = "th"
+    ramp = n.new("ShaderNodeValToRGB"); cr = ramp.color_ramp
+    (p0, c0), (p1, c1), (p2, c2) = f["ramp"]
+    cr.elements[0].position, cr.elements[0].color = p0, (*c0, 1)
+    cr.elements[1].position, cr.elements[1].color = p2, (*c2, 1)
+    e = cr.elements.new(p1); e.color = (*c1, 1)
+    l.new(th.outputs["Fac"], ramp.inputs[0]); l.new(ramp.outputs[0], b.inputs["Base Color"])
+    b.inputs["Transmission Weight"].default_value = 1.0; b.inputs["IOR"].default_value = f["ior"]
+    b.inputs["Roughness"].default_value = f["roughness"]
+    pos = n.new("ShaderNodeNewGeometry").outputs["Position"]
+    _bump(n, l, _noise(n, l, pos, 5, 6, 0.6), 0.6, 0.03, b)              # slight ripples in the dried film
+    df = n.new("ShaderNodeBsdfPrincipled"); df.inputs["Base Color"].default_value = (*f["scatter"], 1)
+    df.inputs["Roughness"].default_value = 0.35
+    sc_ = n.new("ShaderNodeMixShader")
+    l.new(_maprange(n, l, th.outputs["Fac"], 0, 1, 0.03, 0.14), sc_.inputs[0])
+    l.new(b.outputs[0], sc_.inputs[1]); l.new(df.outputs[0], sc_.inputs[2])
+    lp = n.new("ShaderNodeLightPath")
+    sh = n.new("ShaderNodeBsdfTransparent"); l.new(ramp.outputs[0], sh.inputs["Color"])
+    mx = n.new("ShaderNodeMixShader"); l.new(lp.outputs["Is Shadow Ray"], mx.inputs[0])
+    l.new(sc_.outputs[0], mx.inputs[1]); l.new(sh.outputs[0], mx.inputs[2]); l.new(mx.outputs[0], out.inputs["Surface"])
     return m
 
 

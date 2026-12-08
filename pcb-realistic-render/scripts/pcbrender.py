@@ -8,6 +8,8 @@
   python pcbrender.py fitcheck DIR/render.json [--clearance 0.3]
   python pcbrender.py probe DIR/render.json --at KX,KY | --ref U1 | --list "ViaTents*"
   python pcbrender.py crop IMAGE --box X0,Y0,X1,Y1 [--scale 2]  # writes IMAGE_crop_NNN.png (new name every time)
+  python pcbrender.py modelcheck DIR/render.json [--ref U3]   # 3D models whose leads miss their pads
+  python pcbrender.py post IMAGE [--out OUT.png]              # photo finish (glow, vignette, grain) on a PNG
   python pcbrender.py stop DIR                                # kill Blender processes working on DIR
 
 'render' re-exports the GLB first when the .kicad_pcb is newer than it, so the render always shows the
@@ -172,6 +174,8 @@ def main():
     pr = sub.add_parser("probe"); pr.add_argument("config")
     pr.add_argument("--at", action="append"); pr.add_argument("--ref", action="append"); pr.add_argument("--list", action="append")
     c = sub.add_parser("crop"); c.add_argument("image"); c.add_argument("--box", required=True); c.add_argument("--scale", type=int, default=1)
+    po = sub.add_parser("post"); po.add_argument("image"); po.add_argument("--out")
+    mc = sub.add_parser("modelcheck"); mc.add_argument("config"); mc.add_argument("--ref", action="append")
     s = sub.add_parser("stop"); s.add_argument("folder")
     a = ap.parse_args()
 
@@ -213,6 +217,17 @@ def main():
         rc = blender(["crop", "--image", img, "--box", a.box, "--out", out, "--scale", str(a.scale)])
         print(out)
         sys.exit(rc)
+    elif a.cmd == "post":
+        img = os.path.abspath(a.image)
+        out = os.path.abspath(a.out) if a.out else os.path.splitext(img)[0] + "_post.png"
+        rc = blender(["post", "--image", img, "--out", out])
+        print(out)
+        sys.exit(rc)
+    elif a.cmd == "modelcheck":
+        args = ["modelcheck", "--config", os.path.abspath(a.config)]
+        for r in a.ref or []:
+            args += ["--ref", r]
+        sys.exit(blender(args))
     elif a.cmd == "stop":
         stop(a.folder)
 

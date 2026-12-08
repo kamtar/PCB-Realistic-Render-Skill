@@ -73,9 +73,19 @@ Turn off with `board.hasl_caps: false`; force caps on extra parts with `board.ba
 
 ## Silkscreen
 
-Off-white (or the chosen colour), roughness ~0.9, screen-printed look: coverage = coarse patchy noise ×
-fine speckle mixed with transparency, slight colour variation. It must look slightly imperfect, never
-like a vector overlay.
+Screen-printed ink must look slightly imperfect, never like a vector overlay. The GLB silk mesh has
+perfectly sharp edges, so the shader rebuilds them:
+- **Ragged, slightly soft edge**: a top-down coverage raster of the silk layer (like the copper raster),
+  blurred ~0.1 mm, plus fine noise (scale ~30/mm, ±0.3), through a narrow threshold window (0.56-0.64).
+  The edge wanders by 10-30 µm and is a little soft, like real ink that spread on the mask.
+- **Thickness variation inside strokes**: broad mottling (coverage 0.62-1) and sparse thin spots (mesh
+  marks / ink starvation, down to ~0.8).
+- **No ink on the extruded side walls** of the silk mesh (fade alpha out where |normal.z| < 0.5-0.9).
+- **Colour**: real "white" legend ink is a warm off-white, mottled ≈(0.50, 0.50, 0.42) ↔ (0.80, 0.79, 0.70)
+  linear, never pure white. Roughness ~0.72, light grain bump. Black and yellow inks get the same treatment
+  (`presets.SILK[...]["tones"]`).
+All noise is in world mm (Geometry Position): the GLB meshes sit under a ×1000 parent, so their Object
+coordinates are in metres and any texture mapped there is invisible.
 
 ## Laminate edge
 

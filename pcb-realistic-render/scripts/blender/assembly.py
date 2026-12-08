@@ -13,6 +13,7 @@ from util import log, descendants, bsdf, lum, sat, matches, prefix, mesh_obj, pr
 
 PASSIVE = {"R", "C", "L", "FB", "RT", "RN", "F"}
 SEMI = {"U", "IC", "Q", "D", "LED", "Y", "X"}
+CONNECTOR = {"J", "P", "CN", "X", "USB"}
 
 
 def footprints(B):
@@ -72,6 +73,7 @@ def fix_component_materials(B, cfg):
     a = cfg.get("assembly", {})
     chip_r = set(a.get("chip_resistor_prefixes", ["R", "RT", "RN"]))
     own = _owners(B)
+    lvl = cfg.get("realism", {}).get("wear", cfg.get("realism", {}).get("imperfections", 1.0))
     for name, users in own.items():
         m = bpy.data.materials.get(name); b = bsdf(m)
         if not b:
@@ -87,6 +89,7 @@ def fix_component_materials(B, cfg):
             metal = True
         if not a.get("surface_textures", True):
             continue
+        sd = (sum(map(ord, m.name)) % 97) / 97.0          # per-material seed: no two parts wear alike
         n, l = nt.nodes, nt.links
         geo = n.new("ShaderNodeNewGeometry")
         if L < 0.04 and users and users <= chip_r:
@@ -95,10 +98,12 @@ def fix_component_materials(B, cfg):
             l.new(M._mix_rgb(n, l, side, (0.025, 0.025, 0.027), (0.70, 0.68, 0.62)), b.inputs["Base Color"])
             nz = M._noise(n, l, geo.outputs["Position"], 30, 5, 0.6)
             l.new(M._maprange(n, l, nz, 0, 1, 0.45, 0.7), b.inputs["Roughness"]); M._bump(n, l, nz, 0.15, 0.004, b)
+            M.wear(m, lvl, scratches=0.12, smudge=0.06, seed=sd)
         elif L < 0.06:
             b.inputs["Base Color"].default_value = (0.028, 0.028, 0.03, 1)
             nz = M._noise(n, l, geo.outputs["Position"], 60, 6, 0.65)
             l.new(M._maprange(n, l, nz, 0, 1, 0.48, 0.68), b.inputs["Roughness"]); M._bump(n, l, nz, 0.12, 0.003, b)
+            M.wear(m, lvl, scratches=0.12, smudge=0.06, seed=sd)          # handling marks on flat package tops
         elif not metal and users and users <= {"C"} and L < 0.3:
             nz = M._noise(n, l, geo.outputs["Position"], 25, 6, 0.7)
             blot = M._noise(n, l, geo.outputs["Position"], 2.5, 3, 0.5)
@@ -107,12 +112,17 @@ def fix_component_materials(B, cfg):
             v = M._math(n, l, 'ADD', M._math(n, l, 'MULTIPLY', blot, 0.5), M._maprange(n, l, oi.outputs["Random"], 0, 1, 0.55, 0.95))
             l.new(v, hsv.inputs["Value"]); l.new(hsv.outputs[0], b.inputs["Base Color"])
             l.new(M._maprange(n, l, nz, 0, 1, 0.5, 0.8), b.inputs["Roughness"]); M._bump(n, l, nz, 0.25, 0.005, b)
+            M.wear(m, lvl, smudge=0.08, seed=sd)
         elif metal and S < 0.2 and users and users <= (PASSIVE | SEMI):
             b.inputs["Base Color"].default_value = (0.72, 0.72, 0.70, 1)
             nz = M._noise(n, l, geo.outputs["Position"], 80, 6, 0.7)
             l.new(M._maprange(n, l, nz, 0, 1, 0.25, 0.5), b.inputs["Roughness"]); M._bump(n, l, nz, 0.2, 0.003, b)
+            M.wear(m, lvl, tone=0.08, pits=0.25, smudge=0.10, seed=sd)    # plated tin: dull spots, tiny pits
+        elif metal and users and users <= CONNECTOR:
+            # stamped, plated sheet (connector shells): faint rolling streaks, smudges, a few scratches
+            M.wear(m, lvl, streaks=0.14, smudge=0.18, scratches=0.14, tone=0.04, pits=0.15, seed=sd)
         elif metal:
-            M.add_imperfections(m, cfg.get("realism", {}).get("imperfections", 1.0), scratch=0.12, smudge=0.06)
+            M.add_imperfections(m, lvl, scratch=0.12, smudge=0.06)
     # explicit overrides per designator pattern
     for pat, spec in a.get("component_materials", {}).items():
         for ref, o in B.refs.items():
@@ -260,38 +270,65 @@ def spin_profile(name, prof, center, mat, segs=64, parent=None):
     return o
 
 
-def flux_rim(B, x, y, z, r0, seed, wob=0.15, thick=0.008, up=1):
-    """thin irregular flux residue ring around a hand-soldered joint (world/board mm)"""
-    mat = bpy.data.materials.get("FluxRim") or M.flux_material()
+def flux_blob(B, x, y, z, r0, seed, wob=0.35, thick=None, pool=True, up=1, name="Flux"):
+    """irregular rosin puddle (board-frame mm): wobbly outline, uneven thickness (noise lumps), pooling toward
+    the joint (pool=True) or a domed droplet (pool=False). Vertex attribute 'th' = local thickness 0..1 drives
+    the amber depth. Open bottom: the film is in optical contact with the mask; a bottom face would add a
+    glass/air interface that hazes it."""
+    from mathutils import noise as mnoise
+    mat = bpy.data.materials.get("Rosin") or M.flux_material()
+    thick = P.FLUX["thick"] if thick is None else thick
     rnd = random.Random(seed)
+    nofs = Vector((rnd.uniform(0, 100), rnd.uniform(0, 100), 0))
+
+    def lump(px_, py_):
+        return max(0.0, min(1.0, 0.5 + 0.9 * mnoise.noise(Vector((px_ * 1.4, py_ * 1.4, 0)) + nofs)))
     harm = [(k, rnd.uniform(0, wob / k ** 0.7), rnd.uniform(0, 6.28)) for k in range(2, 9)]
-    bm = bmesh.new(); NSEG, NR = 64, 6
-    lay = bm.verts.layers.float.new("edge")
+    bm = bmesh.new(); NSEG, NR = 160, 20
     rings = []
     for i in range(1, NR + 1):
         f = i / NR; ring = []
         for j in range(NSEG):
-            th = 2 * math.pi * j / NSEG
-            rr = r0 * (1 + sum(a * math.sin(k * th + ph) for k, a, ph in harm)) * f
-            v = bm.verts.new((x + rr * math.cos(th), y + rr * math.sin(th), z + up * thick * (1 - f ** 2)))
-            v[lay] = f
-            ring.append(v)
+            a = 2 * math.pi * j / NSEG
+            rr = r0 * (1 + sum(c * math.sin(k * a + ph) for k, c, ph in harm)) * f
+            px_, py_ = x + rr * math.cos(a), y + rr * math.sin(a)
+            prof = 1.5 * (1 - f) if pool else (1 - f ** 2) ** 0.6
+            ring.append(bm.verts.new((px_, py_, z + up * thick * prof * (0.25 + 1.5 * lump(px_, py_)))))
         rings.append(ring)
-    c = bm.verts.new((x, y, z + up * thick)); c[lay] = 0
+    c = bm.verts.new((x, y, z + up * thick * (1.5 if pool else 1.0) * (0.25 + 1.5 * lump(x, y))))
     for j in range(NSEG):
         bm.faces.new((c, rings[0][j], rings[0][(j + 1) % NSEG]))
     for i in range(NR - 1):
         for j in range(NSEG):
             bm.faces.new((rings[i][j], rings[i + 1][j], rings[i + 1][(j + 1) % NSEG], rings[i][(j + 1) % NSEG]))
+    lth = bm.verts.layers.float.new("th")
+    for v in bm.verts:
+        v[lth] = min(1.0, max(0.0, up * (v.co.z - z) / (thick * 1.1)))
     if up < 0:
-        for f in bm.faces:
-            f.normal_flip()
-    return mesh_obj("FluxRim", bm, mat, smooth=True, parent=B.root)
+        for fc in bm.faces:
+            fc.normal_flip()
+    o = mesh_obj(name, bm, mat, smooth=True, parent=B.root)
+    o.data.set_sharp_from_angle(angle=math.radians(45))
+    return o
+
+
+def flux_residue(B, x, y, side, pad_r, seed):
+    """rosin film around a hand-soldered joint plus a few spatter droplets from the flux core"""
+    rnd = random.Random(7000 + seed)
+    sgn = 1 if side == "top" else -1
+    mz = B.side[side]["mask_z"] + sgn * 0.001
+    F = P.FLUX
+    flux_blob(B, x + rnd.uniform(-0.2, 0.2), y + rnd.uniform(-0.2, 0.2), mz, pad_r + 0.5 + rnd.uniform(0.1, 0.35),
+              seed, 0.12 + 0.04 * (seed % 3), up=sgn)
+    for d in range(rnd.randint(*F["droplets"])):
+        a = rnd.uniform(0, 6.28); rd = pad_r + rnd.uniform(*F["droplet_dist"])
+        flux_blob(B, x + rd * math.cos(a), y + rd * math.sin(a), mz, rnd.uniform(*F["droplet_r"]),
+                  seed * 10 + d + 300, 0.25, thick=F["thick"] * 0.75, pool=False, up=sgn, name="FluxDrop")
 
 
 def tht_joint(B, x, y, side, pad_r, lead_r, height=None, hand=False, seed=0, defect=None, flux=None):
     """concave cone from the pad ring up the lead (board-frame mm). hand=True: each joint a bit
-    different, optional defect ('sidelump' | 'offcentre'), flux rim. Returns the joint object."""
+    different, optional defect ('sidelump' | 'offcentre'), rosin flux residue. Returns the joint object."""
     rnd = random.Random(1000 + seed)
     sgn = 1 if side == "top" else -1
     z0 = B.side[side]["pad_z"]
@@ -319,15 +356,13 @@ def tht_joint(B, x, y, side, pad_r, lead_r, height=None, hand=False, seed=0, def
         elif defect == "offcentre":    # one side not fully wetted: a sliver of bare ring shows
             j.location.x += 0.09 * pad_r * math.cos(a); j.location.y += 0.09 * pad_r * math.sin(a)
         if flux is None or flux:
-            mz = B.side[side]["mask_z"] + sgn * 0.001
-            flux_rim(B, x + rnd.uniform(-0.2, 0.2), y + rnd.uniform(-0.2, 0.2), mz, pad_r + 0.5 + rnd.uniform(0.1, 0.35),
-                     seed, 0.12 + 0.05 * (seed % 3), up=sgn)
+            flux_residue(B, x, y, side, pad_r, seed)
     return j
 
 
 def tht_joints(B, cfg):
     """solder on through-hole pins: full cone + lead stub on the solder side, a small fillet on the
-    component side. Parts listed in assembly.hand_soldered get irregular joints and flux rims."""
+    component side. Parts listed in assembly.hand_soldered get irregular joints and rosin flux residue."""
     a = cfg.get("assembly", {})
     if not a.get("solder_fillets", True):
         return

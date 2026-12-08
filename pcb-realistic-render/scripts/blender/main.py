@@ -4,6 +4,8 @@
   blender -b --factory-startup -P main.py -- fitcheck --config render.json [--clearance 0.3]
   blender -b --factory-startup -P main.py -- probe    --config render.json [--at KX,KY ...] [--ref U1 ...] [--list PATTERN]
   blender -b --factory-startup -P main.py -- crop     --image in.png --box X0,Y0,X1,Y1 --out crop_003.png [--scale 2]
+  blender -b --factory-startup -P main.py -- post     --image in.png --out out.png
+  blender -b --factory-startup -P main.py -- modelcheck --config render.json [--ref U3 ...]
 """
 import argparse
 import json
@@ -21,6 +23,8 @@ import assembly  # noqa: E402
 import board  # noqa: E402
 import markings  # noqa: E402
 import materials  # noqa: E402
+import modelcheck  # noqa: E402
+import postfx  # noqa: E402
 import scene  # noqa: E402
 from util import log, script_args, matches  # noqa: E402
 
@@ -103,6 +107,12 @@ def do_render(cfg, a):
             bpy.data.objects.remove(o)
         aspect = scene.camera(B, cfg, views[name], c, size, None)
         scene.render_settings(cfg, aspect, a.res, a.samples)
+        vv = dict(scene.VIEW_PRESETS.get(views[name].get("preset", "oblique"), {})); vv.update(views[name])
+        post = vv.get("post", cfg.get("render", {}).get("post", False))
+        if post:
+            postfx.post_process(bpy.context.scene, bpy.context.scene.render.resolution_x, opts=post if isinstance(post, dict) else None)
+        else:
+            postfx.off(bpy.context.scene)
         out = os.path.abspath(os.path.join(a.out or cfg["_out"], "%s%s.png" % (cfg.get("name_prefix", ""), name)))
         bpy.context.scene.render.filepath = out
         if a.save_blend:
@@ -228,9 +238,14 @@ def do_crop(a):
     log("crop saved", a.out, cw, ch)
 
 
+def do_modelcheck(cfg, a):
+    B = build(cfg, full=False)
+    modelcheck.report(B, set(a.ref) if a.ref else None)
+
+
 def main():
     ap = argparse.ArgumentParser(prog="main.py")
-    ap.add_argument("mode", choices=["render", "fitcheck", "probe", "crop"])
+    ap.add_argument("mode", choices=["render", "fitcheck", "probe", "crop", "post", "modelcheck"])
     ap.add_argument("--config")
     ap.add_argument("--view", action="append")
     ap.add_argument("--res", type=int)
@@ -246,8 +261,10 @@ def main():
     a = ap.parse_args(script_args())
     if a.mode == "crop":
         return do_crop(a)
+    if a.mode == "post":
+        return postfx.process_file(os.path.abspath(a.image), os.path.abspath(a.out))
     cfg = load_cfg(a.config)
-    {"render": do_render, "fitcheck": do_fitcheck, "probe": do_probe}[a.mode](cfg, a)
+    {"render": do_render, "fitcheck": do_fitcheck, "probe": do_probe, "modelcheck": do_modelcheck}[a.mode](cfg, a)
 
 
 main()

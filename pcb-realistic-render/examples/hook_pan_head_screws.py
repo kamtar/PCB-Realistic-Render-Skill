@@ -8,7 +8,8 @@ Geometry (M3 values, other sizes scaled by d/3 - close enough for a render, chec
   PH1 recess ~3 mm across (about half the head), ~1.5 mm deep: four tapered wings with sloping floors and
   a cone in the centre (the star look); slightly worn entry edges.
 Finish: heads are cold-forged, not turned - no lathe rings. Satin, slightly mottled zinc plating with a
-faint blue/yellow cast, fine grain, a few small dents, grime inside the recess.
+faint blue/yellow cast and a few plating stains; coarse waviness and tumbling dents break the reflections
+into blotches (a perfect mirror head looks CG); fine grain, grime inside the recess. Roughness ~0.20-0.38.
 """
 import random
 
@@ -18,32 +19,49 @@ SCREW_D = 3.0                      # nominal thread diameter, mm
 REFS = ["H*", "MH*"]               # designator patterns of mounting holes; or set HOLES explicitly
 HOLES = None                       # [(kicad_x, kicad_y), ...] overrides REFS
 SIDE = "top"
+WAVE = 0.10                        # coarse waviness/dent bump strength: 0.05 calm .. 0.3 battered
 
 from util import matches, set_active, mesh_obj  # noqa: E402  (scripts/blender is on sys.path)
 
 
 def zinc_material():
-    m, n, l = materials.new_mat("ZincScrew")
+    """clear-zinc plated, cold-forged steel: satin (not mirror) but visibly imperfect - coarse forging
+    waviness and tumbling dents break reflections into blotches, plating stains, grime in the recess"""
+    M_ = materials
+    m, n, l = M_.new_mat("ZincScrew")
     b = n["Principled BSDF"]; b.inputs["Metallic"].default_value = 1.0
-    tc = n.new("ShaderNodeTexCoord")
-    mot = materials._noise(n, l, tc.outputs["Object"], 1.6, 4, 0.6)            # mottled plating
+    tc = n.new("ShaderNodeTexCoord"); vec = tc.outputs["Object"]       # screw meshes are built in mm
+    mot = M_._noise(n, l, vec, 1.6, 4, 0.6)                              # mottled plating tone
     tint = n.new("ShaderNodeValToRGB"); l.new(mot, tint.inputs[0])
     e0, e1 = tint.color_ramp.elements
-    e0.position, e0.color = 0.3, (0.50, 0.54, 0.60, 1)
-    e1.position, e1.color = 0.75, (0.66, 0.65, 0.60, 1)
+    e0.position, e0.color = 0.3, (0.62, 0.65, 0.70, 1)                   # faint blue / yellow passivation cast
+    e1.position, e1.color = 0.75, (0.80, 0.79, 0.75, 1)
     ao = n.new("ShaderNodeAmbientOcclusion"); ao.inputs["Distance"].default_value = 0.9; ao.samples = 12
-    shade = materials._maprange(n, l, ao.outputs["AO"], 0.35, 1.0, 0.30, 1.0)
+    shade = M_._maprange(n, l, ao.outputs["AO"], 0.35, 1.0, 0.30, 1.0)
     dirt = n.new("ShaderNodeMix"); dirt.data_type = 'RGBA'; dirt.blend_type = 'MULTIPLY'; dirt.inputs[0].default_value = 1.0
     l.new(tint.outputs[0], dirt.inputs[6]); l.new(shade, dirt.inputs[7])
-    grime = materials._maprange(n, l, ao.outputs["AO"], 0.25, 0.75, 0.8, 0.0)  # grime in the recess
-    l.new(materials._mix_rgb(n, l, grime, dirt.outputs[2], (0.20, 0.19, 0.17)), b.inputs["Base Color"])
-    rough = materials._math(n, l, 'ADD', materials._maprange(n, l, mot, 0, 1, 0.30, 0.46), grime)
-    l.new(rough, b.inputs["Roughness"])
-    grain = materials._noise(n, l, tc.outputs["Object"], 90, 6)
-    vo = n.new("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 7.0; l.new(tc.outputs["Object"], vo.inputs["Vector"])
-    nick = materials._maprange(n, l, vo.outputs["Distance"], 0.0, 0.07, -1.0, 0.0)  # sparse small dents
-    materials._bump(n, l, materials._math(n, l, 'ADD', materials._math(n, l, 'MULTIPLY', grain, 0.25), nick), 0.35, 0.006, b)
-    materials.add_imperfections(m, cfg.get("realism", {}).get("imperfections", 1.0), scratch=0.2, smudge=0.2)
+    grime = M_._maprange(n, l, ao.outputs["AO"], 0.25, 0.75, 0.8, 0.0)  # 0 outside .. 0.8 deep in the recess
+    col = M_._mix_rgb(n, l, grime, dirt.outputs[2], (0.20, 0.19, 0.17))
+    stain = M_._maprange(n, l, M_._noise(n, l, vec, 3.5, 5, 0.65), 0.56, 0.66, 0.0, 1.0)   # plating stains
+    st = n.new("ShaderNodeMix"); st.data_type = 'RGBA'; st.blend_type = 'MULTIPLY'
+    st.inputs[7].default_value = (0.62, 0.60, 0.56, 1); l.new(stain, st.inputs[0]); l.new(col, st.inputs[6])
+    l.new(st.outputs[2], b.inputs["Base Color"])
+    rough = M_._math(n, l, 'ADD', M_._maprange(n, l, mot, 0, 1, 0.20, 0.38), grime)
+    rough = M_._math(n, l, 'ADD', rough, M_._math(n, l, 'MULTIPLY', stain, 0.14))
+    cl = n.new("ShaderNodeClamp"); l.new(rough, cl.inputs[0]); l.new(cl.outputs[0], b.inputs["Roughness"])
+    # coarse waviness + dents (0.3-1 mm), faded out inside the recess (smooth forged walls)
+    wv = M_._noise(n, l, vec, 3.5, 2, 0.55)
+    dv = n.new("ShaderNodeTexVoronoi"); dv.inputs["Scale"].default_value = 9.0; l.new(vec, dv.inputs["Vector"])
+    dents = M_._maprange(n, l, dv.outputs["Distance"], 0.0, 0.12, -1.0, 0.0)
+    coarse = M_._math(n, l, 'ADD', wv, M_._math(n, l, 'MULTIPLY', dents, 1.6))
+    coarse = M_._math(n, l, 'MULTIPLY', coarse, M_._maprange(n, l, grime, 0.0, 0.4, 1.0, 0.0))
+    M_._bump(n, l, coarse, WAVE, 0.02, b)
+    # fine forging/plating grain + sparse tumbling nicks, chained on top
+    grain = M_._noise(n, l, vec, 90, 6)
+    vo = n.new("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 5.0; l.new(vec, vo.inputs["Vector"])
+    nick = M_._maprange(n, l, vo.outputs["Distance"], 0.0, 0.10, -1.0, 0.0)
+    M_._bump(n, l, M_._math(n, l, 'ADD', M_._math(n, l, 'MULTIPLY', grain, 0.25), nick), 0.35, 0.006, b)
+    M_.add_imperfections(m, cfg.get("realism", {}).get("imperfections", 1.0), scratch=0.2, smudge=0.2)
     return m
 
 

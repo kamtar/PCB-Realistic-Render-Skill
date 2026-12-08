@@ -25,7 +25,7 @@ Read what you can from the board file first (`prepare` prints it) and ask only a
 - **Enclosure?** Only if they want it; it needs a mesh file (STL/OBJ/GLB) and the board-to-case
   placement (section 5). How is it made (printed, moulded, machined), and what colour?
 - **A reference photo** of a real board or part, if they have one. It beats every default here.
-- Anything **hand-soldered** (wires, coils, THT parts) - these get irregular joints and a flux rim.
+- Anything **hand-soldered** (wires, coils, THT parts) - these get irregular joints and rosin flux residue.
 
 Never invent facts about the user's hardware: part markings, case geometry, wire routing. If you must
 approximate something (a coil, a cable), say so in your reply.
@@ -39,6 +39,7 @@ python scripts/pcbrender.py prepare path/board.kicad_pcb --out render_build    #
 python scripts/pcbrender.py render render_build/render.json --view persp --quick   # 900 px / 48 spp check
 python scripts/pcbrender.py render render_build/render.json                         # all views, full quality
 python scripts/pcbrender.py fitcheck render_build/render.json                       # only with an enclosure
+python scripts/pcbrender.py modelcheck render_build/render.json                     # models vs pads, once per board
 ```
 
 - `render` re-exports the board when the `.kicad_pcb` is newer than the GLB, so it **always shows the
@@ -50,7 +51,11 @@ python scripts/pcbrender.py fitcheck render_build/render.json                   
   or one run mixes old and new code.
 - Don't start a new render while the user says one of theirs is running; CPU/GPU are shared.
 
-What the build does, in order: import GLB in mm -> copper raster per side (drives the mask shader) ->
+Run `modelcheck` once on a new board: footprints converted from other tools often carry a wrong 3D-model
+rotation (a lead over bare mask, a soldered pad with no lead). It's an error in the user's board file, not
+the render: tell them which parts, and change the `.kicad_pcb` only with their OK and a backup.
+
+What the build does, in order: import GLB in mm -> copper and silk rasters per side (drive the mask and silk shaders) ->
 mask, finish, silk, laminate materials -> remove DNP parts -> component materials (plastic vs metal,
 epoxy/ceramic/tin textures) -> markings -> placement jitter -> SMD fillets -> THT joints -> tented vias
 -> micro-bevels -> board transform -> enclosure -> user hooks -> backdrop, light, camera.
@@ -72,8 +77,10 @@ epoxy/ceramic/tin textures) -> markings -> placement jitter -> SMD fillets -> TH
 
 **Keep imperfections subtle.** Fingerprints, dust, flux, misregistration and placement error should be
 barely visible at full-board scale; anything a viewer notices first reads as fake or as a defect.
-Turn them down (`realism.imperfections`, `assembly.placement_jitter`) rather than up. If the user
-wants a pristine "marketing" look, set both to 0.
+Turn them down (`realism.imperfections`, `realism.wear`, `assembly.placement_jitter`) rather than up. If
+the user wants a pristine "marketing" look, set them to 0. Noise-driven effects need **narrow windows**
+(noise output clusters around 0.5) and soft edges; a hard threshold looks like camouflage. Map textures in
+world mm (Geometry Position), never on the GLB meshes' Object coordinates (metres).
 
 ## 4. What makes it read as real (rules; values in references)
 
@@ -83,18 +90,23 @@ wants a pristine "marketing" look, set both to 0.
   is copper-backed (light), never a dark dot. Tents are clipped at pad mask openings. Exposed vias when
   untented. (references/board.md)
 - **Pads** match the finish: HASL slightly uneven and satin, ENIG warm and smooth; never mirror-chrome.
+- **Silkscreen** is ink, not a vector overlay: ragged slightly soft edges, thickness mottling, warm
+  off-white. (references/board.md)
 - **Solder**: SMD fillets are **concave menisci** from the pad edge up the terminal, not domes.
-  Hand joints are concave cones up the lead, each slightly different; flux only as a thin rim around
-  hand joints, never under reflowed parts. (references/assembly.md)
+  Hand joints are concave cones up the lead, each slightly different; flux only around hand joints, as a
+  thin glossy rosin film that grades out from the joint plus a few droplets, never under reflowed parts.
+  (references/assembly.md)
 - **Markings**: resistor codes from the Value field, laser marks on ICs that are **low contrast** (show
   mostly through matte vs satin), text **follows the footprint rotation**, pin-1 dimples. Use real
   marking text and layout when the user can give it or a datasheet shows it. (references/markings.md)
 - **Component surfaces**: KiCad's GLB marks every material metallic: plastics/epoxy must be made
   dielectric or black ICs look like chrome. Check connectors and LEDs in close-ups and override with
-  `assembly.component_materials` when the automatic split is wrong.
+  `assembly.component_materials` when the automatic split is wrong. Light handling wear (a few
+  scratches, smudges, dull spots on tin) keeps parts from looking freshly rendered.
 - **Micro-bevels** (10-50 um) on every hard edge to catch highlights.
 - **Light**: soft and even, never dramatic; a back/rim light so small parts don't drown in shadow.
-  (references/scene.md)
+  For a product shot: `hero` view + `product_hero` light (softbox in the mirror direction, shallow
+  focus, subtle photo finish). (references/scene.md)
 
 ## 5. Enclosure (optional; basic support only)
 
@@ -120,14 +132,15 @@ one board.
 
 ## Files
 
-- `scripts/pcbrender.py` - host CLI: tools, prepare, render, fitcheck, probe, crop, stop.
+- `scripts/pcbrender.py` - host CLI: tools, prepare, render, fitcheck, probe, modelcheck, crop, post, stop.
 - `scripts/kicad_board.py` - `.kicad_pcb` -> board.json (footprints, pads, vias, stackup, finish, tenting, DNP); no pcbnew needed.
 - `scripts/blender/` - the Blender side: `board.py` (import, raster, mask/finish/silk/laminate, tents),
   `assembly.py` (DNP, component materials, jitter, fillets, THT/hand joints), `markings.py`, `scene.py`
   (enclosure, backdrop, light, camera, render settings), `gcode_beads.py` (printed part from G-code),
+  `postfx.py` (optional photo finish), `modelcheck.py` (3D model vs pads),
   `materials.py`, `presets.py` (all default values), `main.py`.
 - `references/config.md` - every config key. **Read before editing render.json.**
 - `references/board.md`, `assembly.md`, `markings.md`, `scene.md`, `enclosure.md` - rules and values per topic.
 - `references/troubleshooting.md` - Blender/KiCad traps and symptoms -> causes.
-- `examples/` - configs for a few common board looks; hook examples: a wire hand-soldered into a pad,
+- `examples/` - configs for a few common board looks (incl. a `product_hero` shot); hook examples: a wire hand-soldered into a pad,
   pan-head screws in the mounting holes.

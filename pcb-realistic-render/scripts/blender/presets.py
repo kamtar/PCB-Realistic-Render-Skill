@@ -42,10 +42,11 @@ KICAD_FINISH = {
 }
 
 # ---------------------------------------------------------------- silkscreen ink
+# tones = mottling range (dark, light); real "white" legend ink is a warm off-white, never pure white
 SILK = {
-    "white":  dict(color=(0.86, 0.86, 0.82), roughness=0.9),
-    "black":  dict(color=(0.025, 0.025, 0.025), roughness=0.85),
-    "yellow": dict(color=(0.80, 0.62, 0.05), roughness=0.85),
+    "white":  dict(color=(0.86, 0.86, 0.82), tones=((0.50, 0.50, 0.42), (0.80, 0.79, 0.70)), roughness=0.72),
+    "black":  dict(color=(0.025, 0.025, 0.025), tones=((0.018, 0.018, 0.018), (0.035, 0.035, 0.033)), roughness=0.75),
+    "yellow": dict(color=(0.80, 0.62, 0.05), tones=((0.58, 0.44, 0.04), (0.80, 0.62, 0.07)), roughness=0.75),
 }
 DEFAULT_SILK_FOR_MASK = {"white": "black", "yellow": "black"}   # everything else: white
 
@@ -68,6 +69,11 @@ SOLDER = dict(color=(0.40, 0.40, 0.38), roughness=0.25,             # reflowed /
 SOLDER_HAND = dict(color=(0.55, 0.55, 0.53), roughness=0.3,         # hand joints: grainier, thin flux film as coat
                    coat=0.45, coat_roughness=0.2, coat_tint=(0.92, 0.80, 0.55),
                    tin=dict(bump=0.2, roughness=(0.24, 0.42), tone=((0.47, 0.47, 0.46), (0.60, 0.60, 0.58))))
+# dried rosin flux residue (hand-soldered joints): colour ramp over film thickness 0..1 (thin -> thick)
+FLUX = dict(ramp=((0.0, (0.90, 0.76, 0.48)), (0.35, (0.78, 0.55, 0.26)), (1.0, (0.50, 0.24, 0.06))),
+            ior=1.54, roughness=0.04, scatter=(0.66, 0.54, 0.30),
+            thick=0.04,                      # mm, film thickness scale (pools to ~1.5x near the joint)
+            droplets=(3, 5), droplet_r=(0.10, 0.32), droplet_dist=(1.0, 2.2))   # spatter around the pad, mm
 # bare HASL pads (nothing soldered on them): domed uneven tin cap, height range in mm
 HASL_CAP = dict(height=(0.008, 0.018), tone=((0.70, 0.71, 0.72), (0.80, 0.81, 0.83)), roughness=(0.20, 0.34))
 LASER_MARK = dict(color=(0.105, 0.103, 0.098), roughness=0.95)     # low contrast on black epoxy
@@ -115,5 +121,15 @@ LIGHTING = {
         ("Bounce", (150, -60, 60),  150,  40, (1.0, 0.95, 0.88)),
     ]),
     "hdri_only": dict(hdri=1.2, lights=[]),
+    # product shot: big softbox in the camera's mirror direction (long soft highlights on mask and tops),
+    # top light, cool back rim that draws bevelled edges, warm kick, weak fill. Laid out for a camera at
+    # azimuth 26 deg; follow_camera rotates it with the view. Optional extras dict: shape / size_y.
+    "product_hero": dict(hdri=0.5, exposure=0.5, follow_camera=26, bounce_card=True, lights=[
+        ("Softbox", (-58, 118, 88), 160, 600, (1.0, 0.97, 0.93), dict(shape="RECTANGLE", size_y=70)),
+        ("Top",     (-10, 20, 130),  90, 200, (1.0, 0.97, 0.93)),
+        ("Rim",     (-75, 70, 45),   45, 220, (0.92, 0.96, 1.0)),
+        ("Kick",    (70, 60, 45),    40,  90, (1.0, 0.95, 0.88)),
+        ("Fill",    (90, -110, 60), 110, 110, (0.90, 0.93, 1.0)),
+    ]),
 }
 BACKGROUND = ("wood_dark", "wood_light", "neutral_grey", "white_sweep", "black", "transparent")

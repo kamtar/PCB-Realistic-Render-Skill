@@ -1,0 +1,14 @@
+{
+  "board_json": "board.json", "glb": "board.glb", "build_dir": ".", "out_dir": "renders",
+  "name_prefix": "hero_",
+  "board": {"mask": "green", "silk": "white", "finish": "hasl", "substrate": "fr4", "tented_vias": "auto"},
+  "assembly": {"populate": true, "placement_jitter": 1.0,
+               "markings": {"enabled": true, "resistor_codes": true, "auto": "value", "date_code": "2547", "parts": {}}},
+  "realism": {"imperfections": 0.8, "wear": 0.8, "fingerprints": 1, "bevel_um": 25},
+  "scene": {"background": "wood_dark", "lighting": "product_hero"},
+  "views": {
+    "hero": {"preset": "hero", "target_ref": "U1"},
+    "wide": {"preset": "hero_wide"}
+  },
+  "render": {"res": 2400, "samples": 200, "device": "auto", "denoise": true}
+}

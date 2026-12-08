@@ -87,20 +87,56 @@ def k2b(B, kx, ky):
 
 
 # ---------------------------------------------------------------- copper raster
+def _fresh(B, path, px):
+    glb_mtime = os.path.getmtime(B.glb) if os.path.exists(B.glb) else 0
+    return os.path.exists(path) and os.path.getmtime(path) > glb_mtime and bpy.data.images.load(path).size[0] == px
+
+
 def raster_copper(B, side, path, px=4096):
     """top-down render of the outer copper of one side (alpha = copper) for the mask shader"""
-    S = max(B.size) * 1.02
-    B.raster_scale = S
-    glb_mtime = os.path.getmtime(B.glb) if os.path.exists(B.glb) else 0
-    if os.path.exists(path) and os.path.getmtime(path) > glb_mtime and bpy.data.images.load(path).size[0] == px:
+    B.raster_scale = max(B.size) * 1.02
+    if _fresh(B, path, px):
         return path
-    sc = bpy.context.scene
     keep = set(B.layers.get("copper", []) + B.layers.get("pad", []) + B.layers.get("via", []))
+    _ortho_raster(B, side, path, px, keep, min(0.3, 0.25 * B.z_top))
+    log("copper raster", side, path)
+    return path
+
+
+def raster_silk(B, side, path, px=4096, blur_mm=0.1):
+    """top-down coverage of one side's silkscreen, blurred ~0.1 mm: the silk shader thresholds this soft
+    ramp with fine noise, which gives the ragged, slightly soft edge of real screen-printed ink"""
+    B.raster_scale = max(B.size) * 1.02
+    if _fresh(B, path, px):
+        return path
+    objs = set(B.side[side]["silkscreen"])
+    if not objs:
+        return None
+    _ortho_raster(B, side, path, px, objs, 5.0)
+    import numpy as np
+    img = bpy.data.images.load(path); w, h = img.size
+    a = np.empty(w * h * 4, np.float32); img.pixels.foreach_get(a)
+    a = a.reshape(h, w, 4)[:, :, 3].astype(np.float64)
+    r = max(1, int(round(blur_mm / (B.raster_scale / px) / 1.7)))     # 3 box passes ~ gaussian of ~1.7 r
+    for _ in range(3):                                                   # separable box blur (numpy only)
+        for ax in (0, 1):
+            c = np.cumsum(np.pad(a, [(r + 1, r) if i == ax else (0, 0) for i in range(2)], mode="edge"), axis=ax)
+            a = (np.take(c, range(2 * r + 1, c.shape[ax]), axis=ax) - np.take(c, range(0, c.shape[ax] - 2 * r - 1), axis=ax)) / (2 * r + 1)
+    out = np.ones((h, w, 4), np.float32); out[:, :, :3] = a[:, :, None]
+    img.pixels.foreach_set(out.ravel()); img.filepath_raw = path; img.file_format = 'PNG'; img.save()
+    bpy.data.images.remove(img)
+    log("silk raster", side, path)
+    return path
+
+
+def _ortho_raster(B, side, path, px, keep, depth):
+    """workbench orthographic render of `keep` from above (or below), alpha = coverage"""
+    S = B.raster_scale
+    sc = bpy.context.scene
     saved = {o: o.hide_render for o in bpy.data.objects}
     for o in bpy.data.objects:
         o.hide_render = o.type == 'MESH' and o not in keep
     zs = [(o.matrix_world @ v.co).z for o in keep for v in o.data.vertices]
-    depth = min(0.3, 0.25 * B.z_top)
     cam = bpy.data.objects.new("raster_cam", bpy.data.cameras.new("raster_cam")); sc.collection.objects.link(cam)
     cam.data.type = 'ORTHO'; cam.data.ortho_scale = S
     if side == "top":
@@ -121,8 +157,6 @@ def raster_copper(B, side, path, px=4096):
     bpy.data.objects.remove(cam)
     for o, h in saved.items():
         o.hide_render = h
-    log("copper raster", side, path)
-    return path
 
 
 def uv_from_board(B, side, x, y):
@@ -204,9 +238,14 @@ def dress_board(B, cfg, build_dir):
             o.data.materials.clear(); o.data.materials.append(mm)
         B.mask_mat[side], B.mask_preset[side] = mm, pr
 
-    silk_m = M.worn_material("Silk", silk["color"], silk["roughness"], 1.5, 22, (0.82, 1.0), 0.18)
     for side in ("top", "bottom"):
-        for o in B.side[side]["silkscreen"]:
+        objs = B.side[side]["silkscreen"]
+        if not objs:
+            continue
+        ras = raster_silk(B, side, os.path.join(build_dir, "silk_%s.png" % side), px)
+        silk_m = M.silk_material("Silk_" + side, silk, ras)
+        for o in objs:
+            add_board_uv(B, o, side)
             o.data.materials.clear(); o.data.materials.append(silk_m)
     if level:
         M.add_imperfections(finish, level, smudge=0.08)

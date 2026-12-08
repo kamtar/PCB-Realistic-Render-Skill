@@ -98,13 +98,20 @@ Screws, inserts, gaskets, light pipes and labels are board/product specific: add
   cutter's cap stays as a floating disc. Verify with a downward ray-cast on the axis: the first hit must be
   the recess floor, not a cap above the head.
 - **Surface**: heads are cold-forged, not turned - **no concentric lathe rings**. Clear zinc:
-  - satin metal, roughness ~0.30-0.46 mottled by low-frequency noise;
-  - grey with a faint blue/yellow passivation cast, ≈(0.50, 0.54, 0.60) ↔ (0.66, 0.65, 0.60) linear;
-  - fine forging/plating grain plus sparse small dents (tumbling nicks) as bump;
+  - fairly shiny but **visibly imperfect**: roughness ~0.20-0.38 mottled by low-frequency noise. A clean
+    low-roughness head reflects the scene like a mirror and looks CG; a rough one looks like grey plastic.
+    What sells it is the imperfection, not the gloss level;
+  - grey with a faint blue/yellow passivation cast, ≈(0.62, 0.65, 0.70) ↔ (0.80, 0.79, 0.75) linear;
+  - **coarse forging waviness and tumbling dents** (0.3-1 mm features: low-frequency noise plus a Voronoi
+    dent field) as a weak bump that breaks reflections into blotches. Fade it out inside the recess (smooth
+    forged walls) using the same AO factor as the grime. The example exposes the strength as `WAVE`;
+  - sparse **plating stains**: a narrow noise window darkens the colour (×≈0.6) and adds ~+0.14 roughness;
+  - fine forging/plating grain plus sparse small nicks as a second, finer bump chained on top;
   - ambient-occlusion-driven grime: darker (≈0.20, 0.19, 0.17) and rougher inside the recess and at the
     bearing crease;
   - light scratches and smudges.
-  Never polished chrome. Black-oxide or stainless screws: change the colour, keep the rest.
+  Never polished chrome. Black-oxide or stainless screws: change the colour, keep the rest. If the user has
+  a photo of the real screw, match its highlight shape (how broken up the reflections are), not its colour.
 - Ideas beyond the example: thin-film iridescence for the passivation, radial forging flow lines on the
   dome, bright driver scuffs on the recess wing edges, a 0.2-0.6° tilt per screw. If exact geometry matters,
   ask the user for the screw's manufacturer CAD model and how they want it converted.

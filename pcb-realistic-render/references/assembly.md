@@ -68,14 +68,33 @@ the terminal end face.
     sphere (it leaves artefacts);
   - satin grey, grainier tin texture than reflowed joints, with a thin amber flux film as clear coat
     (coat ~0.45, coat tint warm amber);
-  - **flux = a thin irregular rim** around the pad (wobbly outline, transparent centre, pale amber to brown
-    toward the edge, ~8 µm thick). It should be near-invisible. Never a coloured disc.
+  - **flux = dried rosin as a real thin layer**, not a decal: an irregular puddle around the pad (wobbly
+    outline, radius ≈ pad + 0.6-0.85 mm) whose thickness grades out from the joint (~60 µm pooled at the
+    centre down to nothing at the rim) with noise lumps (×0.25-1.75), plus 3-5 small domed spatter droplets
+    (r 0.1-0.3 mm) 1-2 mm out from the pad. Shading:
+    - clear amber resin: transmission 1, IOR ~1.54, roughness ~0.04, a slight ripple bump; refraction and
+      Fresnel draw the outline and highlights, so no alpha tricks;
+    - colour from the film thickness (vertex attribute): nearly clear where thin → amber → brown where it
+      pooled ((0.90, 0.76, 0.48) → (0.78, 0.55, 0.26) → (0.50, 0.24, 0.06) linear); a little honey colour
+      scattered back where thick so the mask turns yellowish, not just darker;
+    - **shadow rays see it as a light amber filter** (Light Path "Is Shadow Ray" → Transparent with the same
+      colour); as a glass-like solid it would cast a dark "stain" on the mask;
+    - open bottom (no glass/air interface against the mask, which hazes it); sharp edges from angle 45°.
+    Values in `presets.FLUX`. It should read as a faint glossy film. Never a coloured disc.
 - **No flux under reflowed SMD parts.** On a real reflowed and cleaned board it is invisible.
 - Wires into pads: strip and tin the end. The bare tinned end must have **the same radius as the joint's
   neck and the same material**, or the solder-to-wire transition shows a step. Insulation ends a couple of
   millimetres above the pad. See `examples/hook_wire_to_pad.py`.
 
 ## Imperfections (all subtle; `realism.imperfections` scales them)
+
+- **Handling wear on component surfaces** (`materials.wear`, scaled by `realism.wear`, default =
+  `imperfections`), each material seeded differently so no two parts wear alike:
+  - moulded epoxy and chip-resistor overcoat: a few thin straight scratches (slightly shinier) and soft
+    smudges (+0.06 roughness);
+  - MLCC ceramic: smudges only;
+  - plated tin terminations and leads: ±8 % tone mottling, tiny pits, smudges;
+  - stamped connector shells: faint rolling streaks, smudges, a few scratches, slight tone variation.
 
 - Fingerprints on the mask as roughness change only (ring texture in a soft elliptical falloff), +0.28 roughness at most.
 - Smudge: low-frequency roughness noise (+0.05 on mask, more on solder and metal).
